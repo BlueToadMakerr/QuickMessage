@@ -69,7 +69,7 @@ class BubbleActivity : Activity() {
             override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean = externalWindow(view, resultMsg)           // no camera / microphone in a bubble
             override fun onShowFileChooser(w: WebView, cb: ValueCallback<Array<Uri>>, p: FileChooserParams): Boolean {
                 fileCb?.onReceiveValue(null); fileCb = cb
-                return try { startActivityForResult(p.createIntent(), REQ_FILE); true } catch (_: Exception) { fileCb = null; false }
+                return try { startActivityForResult(chooserIntent(p), REQ_FILE); true } catch (_: Exception) { fileCb = null; false }
             }
         }
         web.loadUrl("$allowed?chatId=$chat&standalone=1&bubble=1")
@@ -116,7 +116,22 @@ class BubbleActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(req: Int, res: Int, data: Intent?) {
         super.onActivityResult(req, res, data)
-        if (req == REQ_FILE) { fileCb?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(res, data)); fileCb = null }
+        if (req == REQ_FILE) { fileCb?.onReceiveValue(pickedUris(res, data)); fileCb = null }
+    }
+
+    /** The file picker. "multiple" on the page's file input must really allow several, and every one picked (a clip list, or a single
+     *  address) is handed back: the chat then puts them all in its tray. */
+    private fun chooserIntent(p: WebChromeClient.FileChooserParams): Intent {
+        val i = p.createIntent()
+        if (p.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE) i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        return i
+    }
+    private fun pickedUris(res: Int, data: Intent?): Array<Uri>? {
+        if (res != RESULT_OK || data == null) return null
+        val out = ArrayList<Uri>()
+        data.clipData?.let { c -> for (k in 0 until c.itemCount) c.getItemAt(k).uri?.let { if (!out.contains(it)) out.add(it) } }
+        data.data?.let { if (!out.contains(it)) out.add(it) }
+        return if (out.isEmpty()) null else out.toTypedArray()
     }
 
     override fun onDestroy() { web.destroy(); super.onDestroy() }

@@ -64,7 +64,8 @@ Object.assign(qm,{
   app:{info:()=>call("app.info")},
   plugins:{list:()=>call("plugins.list")},
   messages:{list:o=>call("messages.list",[o]),find:o=>call("messages.find",[o]),get:k=>call("messages.get",[k]),jump:k=>call("messages.jump",[k]),reply:(k,t)=>call("messages.reply",[k,t]),edit:(k,t)=>call("messages.edit",[k,t]),say:(t,o)=>call("messages.say",[t,o]),delete:k=>call("messages.delete",[k])},
-  clipboard:{write:t=>call("clipboard.write",[t])},
+  clipboard:{write:t=>call("clipboard.write",[t]),read:()=>call("clipboard.read")},
+  location:{get:o=>call("location.get",[o])}, screen:{keepAwake:on=>call("screen.keepAwake",[on])},
   notify:(t,b)=>call("notify",[t,b]), vibrate:p=>call("vibrate",[p]),
   keys:{add:o=>call("keys.add",[o]),remove:id=>call("keys.remove",[id]),clear:()=>call("keys.clear"),list:()=>call("keys.list")},
   commands:{add:o=>call("commands.add",[o]),remove:n=>call("commands.remove",[n]),clear:()=>call("commands.clear"),list:()=>call("commands.list")},
@@ -87,7 +88,7 @@ Object.assign(qm,{
   messageView:{add:o=>call("view.add",[o]),remove:id=>call("view.remove",[id]),clear:()=>call("view.clear"),list:()=>call("view.list")},
   messageMenu:{add:o=>call("menu.add",[o]),remove:id=>call("menu.remove",[id]),clear:()=>call("menu.clear"),list:()=>call("menu.list")}
 });
-Object.assign(qm.chat,{getText:()=>call("chat.getText"),setText:t=>call("chat.setText",[t]),clearText:()=>call("chat.setText",[""]),focus:()=>call("chat.focus"),list:()=>call("chat.list"),info:()=>call("chat.info"),send:(t,o)=>call("chat.send",[t,o]),addUser:w=>call("chat.addUser",[w]),addBot:w=>call("chat.addBot",[w]),myBots:()=>call("chat.myBots")});
+Object.assign(qm.chat,{getText:()=>call("chat.getText"),setText:t=>call("chat.setText",[t]),clearText:()=>call("chat.setText",[""]),focus:()=>call("chat.focus"),list:()=>call("chat.list"),info:()=>call("chat.info"),send:(t,o)=>call("chat.send",[t,o]),addUser:w=>call("chat.addUser",[w]),addBot:w=>call("chat.addBot",[w]),myBots:()=>call("chat.myBots"),attach:f=>call("chat.attach",[f])});
 Object.assign(qm.style,{vars:o=>call("style.vars",[o]),get:()=>call("style.get"),sheet:(id,css)=>call("style.sheet",[id,css]),removeSheet:id=>call("style.removeSheet",[id])});
 Object.assign(qm.storage,{keys:()=>call("storage.keys"),clear:()=>call("storage.clear"),usage:()=>call("storage.usage")});
 Object.assign(qm.page,{waitFor:(s,o)=>call("page.waitFor",[s,o]),text:(s,o)=>call("page.text",[s,o]),attr:(s,n,o)=>call("page.attr",[s,n,o]),count:(s,o)=>call("page.count",[s,o]),
@@ -592,14 +593,54 @@ const api = {
     const a = Object.assign(document.createElement("a"), { href: url, download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000); return true;
   },
   "files.pick": async (run, [o]) => {
-    need(run, "files"); o = o || {};
-    if (!await confirmDialog({ title: "Choose a file?", message: `The plugin “${run.plugin.name}” asks you to pick a file. It only receives the file you choose.`, okText: "Choose file" })) return null;
-    const f = await new Promise(res => { const i = document.createElement("input"); i.type = "file"; if (o.accept) i.accept = String(o.accept).slice(0, 100); i.onchange = () => res(i.files[0] || null); i.oncancel = () => res(null); i.click(); });
-    if (!f) return null; if (f.size > 2_000_000) throw new Error("That file is too big (2 MB at most).");
-    const isText = /^text\/|json|xml|javascript/.test(f.type) || /\.(txt|md|csv|json|js|html|css|log)$/i.test(f.name);
-    if (isText) return { name: f.name, size: f.size, type: f.type, text: await f.text() };
-    const buf = new Uint8Array(await f.arrayBuffer()); let b = ""; for (let i = 0; i < buf.length; i += 8192) b += String.fromCharCode(...buf.subarray(i, i + 8192));
-    return { name: f.name, size: f.size, type: f.type, base64: btoa(b) };
+    need(run, "files"); o = o || {}; const many = !!o.multiple;
+    if (!await confirmDialog({ title: many ? "Choose files?" : "Choose a file?", message: `The plugin “${run.plugin.name}” asks you to pick ${many ? "files" : "a file"}. It only receives what you choose.`, okText: many ? "Choose files" : "Choose file" })) return null;
+    const list = await new Promise(res => { const i = document.createElement("input"); i.type = "file"; i.multiple = many; if (o.accept) i.accept = String(o.accept).slice(0, 100); i.onchange = () => res([...i.files].slice(0, 10)); i.oncancel = () => res([]); i.click(); });
+    if (!list.length) return null;
+    if (list.reduce((n, f) => n + f.size, 0) > (many ? 5_000_000 : 2_000_000)) throw new Error(many ? "Those files are too big (5 MB in all)." : "That file is too big (2 MB at most).");
+    const read = async f => {
+      const isText = /^text\/|json|xml|javascript/.test(f.type) || /\.(txt|md|csv|json|js|html|css|log)$/i.test(f.name);
+      if (isText) return { name: f.name, size: f.size, type: f.type, text: await f.text() };
+      const buf = new Uint8Array(await f.arrayBuffer()); let b = ""; for (let i = 0; i < buf.length; i += 8192) b += String.fromCharCode(...buf.subarray(i, i + 8192));
+      return { name: f.name, size: f.size, type: f.type, base64: btoa(b) };
+    };
+    return many ? Promise.all(list.map(read)) : read(list[0]);
+  },
+  "clipboard.read": async run => {
+    need(run, "clipboardRead");
+    if (!await confirmDialog({ title: "Read your clipboard?", message: `The plugin “${run.plugin.name}” wants to read the text on your clipboard.`, okText: "Allow once" })) return null;
+    try { return String(await navigator.clipboard.readText()).slice(0, 20000); } catch (_) { throw new Error("The browser did not allow clipboard access right now."); }
+  },
+  "chat.attach": async (run, [files]) => {
+    need(run, "attach"); const w = needChat(); if (typeof w.__qmAddFiles !== "function") throw new Error("This chat can't take files right now.");
+    const list = (Array.isArray(files) ? files : [files]).filter(Boolean).slice(0, 10); if (!list.length) throw new Error("Give at least one file: {name, type?, text | base64}.");
+    let total = 0;
+    const out = list.map(f => {
+      const name = String(f.name || "file").replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").slice(0, 100) || "file", type = String(f.type || "").slice(0, 80);
+      let bytes;
+      if (typeof f.base64 === "string") { let bin; try { bin = atob(f.base64); } catch (_) { throw new Error(`“${name}”: base64 isn't valid.`); } bytes = Uint8Array.from(bin, c => c.charCodeAt(0)); }
+      else if (typeof f.text === "string") bytes = new TextEncoder().encode(f.text);
+      else throw new Error(`“${name}” needs text or base64.`);
+      total += bytes.length; if (total > 5_000_000) throw new Error("Too much at once (5 MB in all).");
+      return new File([bytes], name, { type: type || (typeof f.text === "string" ? "text/plain" : "application/octet-stream") });
+    });
+    w.__qmAddFiles(out); localToast(`${run.plugin.name} added ${out.length} file${out.length === 1 ? "" : "s"} to your tray.`, "info", 3000); return out.length;
+  },
+  "location.get": async (run, [o]) => {
+    need(run, "location");
+    if (!navigator.geolocation) throw new Error("Location isn't available here.");
+    if (!await confirmDialog({ title: "Share your location?", message: `The plugin “${run.plugin.name}” asks where you are.`, okText: "Share once" })) return null;
+    return new Promise((res, rej) => navigator.geolocation.getCurrentPosition(
+      p => res({ lat: p.coords.latitude, lon: p.coords.longitude, accuracy: p.coords.accuracy, time: p.timestamp }),
+      () => rej(new Error("Couldn't get your location (it may be turned off or not allowed).")),
+      { enableHighAccuracy: !!(o && o.precise), timeout: 12000, maximumAge: 60000 }));
+  },
+  "screen.keepAwake": async (run, [on]) => {
+    need(run, "wakeLock");
+    if (!on) { try { await run.wake?.release(); } catch (_) { /* already gone */ } run.wake = null; return false; }
+    if (!navigator.wakeLock) throw new Error("Keeping the screen awake isn't available here.");
+    if (!run.wake) { try { run.wake = await navigator.wakeLock.request("screen"); run.wake.addEventListener?.("release", () => { run.wake = null; }); } catch (_) { throw new Error("The screen could not be kept awake right now."); } }
+    return true;
   },
   "links.open": async (run, [u]) => {
     need(run, "links"); let x; try { x = new URL(String(u)); } catch (_) { throw new Error("Not a web address."); }
@@ -776,6 +817,7 @@ export function stopPlugin(id) {
   if (r.origTitle != null) document.title = r.origTitle;
   if (r.badge) { r.badge = 0; api["badge.set"]({ ...r, plugin: { permissions: ["badge"] } }, [0]); }
   try { r.audio?.close(); } catch (_) { /* ignore */ }
+  try { r.wake?.release(); } catch (_) { /* ignore */ }
   if (r.search) r.search.stop = true; pill(null);
   r.buttons.clear(); r.keys.clear(); r.commands.clear(); r.cards.clear(); injectButtons(r); r.frame.remove(); runs.delete(id); refreshViews();
 }

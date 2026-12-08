@@ -2,6 +2,14 @@
 
 Newest first. Older rounds (1–43) are kept below exactly as they were written.
 
+## 1.90.0 — drag and drop files, several files at once, more plugin permissions
+
+- **Drag and drop**: drag files onto a chat (or onto the paperclip window) and they go into the tray above the message box, with a "Drop files to add them" hint while you drag. Files dropped on the rest of the app go to the open chat instead of the browser opening them. Folders are skipped with a note.
+- **Several files at once**: pasting several files (or any file that isn't a picture) puts them all in the tray; a single pasted picture still asks first. The limit is still 10 files per send.
+- **Android**: the file picker is now built explicitly for "choose several" and hands every picked file back to the page (clip list or single address), in the app and in chat bubbles. Not tested on a device: please try picking 2–3 photos at once.
+- **Plugin permissions** (Since 1.90.0): `clipboardRead` (asks each time), `attach` (`qm.chat.attach`: fills the tray, you press Send), `location` (asks each time), `wakeLock` (`qm.screen.keepAwake`). `qm.files.pick({multiple:true})` returns several files.
+- Tests: new t106 (picker with several files, tray limit, drop, drop outside the chat frame, paste, all the new plugin calls). The Android picker, geolocation in the app's WebView and the wake lock were not tested on real devices.
+
 ## 1.89.0 — add bots by code, bots can leave, make chats, add and remove people, plugins can add members
 
 - **One box for everything**: a bot code goes in the same box as a friend code or email, both in a chat's Members section and in **Start a new chat** (which then makes a chat with just you and the bot).

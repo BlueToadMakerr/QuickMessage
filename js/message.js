@@ -1590,6 +1590,32 @@ $("fileInput").addEventListener("change", e => {
   addToTray(files);
 });
 
+// Drag files onto the chat (or the paperclip window) to put them in the tray. Folders are skipped with a note.
+const dropHint = document.createElement("div"); dropHint.className = "drop-hint"; dropHint.hidden = true; dropHint.textContent = "Drop files to add them"; document.body.append(dropHint);
+const hasFiles = e => [...(e.dataTransfer?.types || [])].includes("Files");
+let dragDepth = 0;
+function dropFiles(dt) {
+  if (msgInput.disabled) return toast("You can't add files to this chat right now.", "info");
+  const files = []; let folders = 0;
+  if (dt.items && dt.items.length) {                       // read everything now: the browser empties the drop after this handler
+    for (const it of [...dt.items]) {
+      if (it.kind !== "file") continue;
+      if (it.webkitGetAsEntry?.()?.isDirectory) { folders++; continue; }
+      const f = it.getAsFile(); if (f) files.push(f);
+    }
+  } else files.push(...(dt.files || []));
+  if (folders) toast("Folders can't be sent. Drop the files inside instead.", "info", 3500);
+  if (!files.length) return;
+  if (attachDialog.open) attachDialog.close();
+  addToTray(files);
+}
+document.addEventListener("dragenter", e => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth++; dropHint.hidden = false; });
+document.addEventListener("dragover", e => { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy"; });
+document.addEventListener("dragleave", e => { if (!hasFiles(e)) return; dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) dropHint.hidden = true; });
+document.addEventListener("drop", e => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth = 0; dropHint.hidden = true; dropFiles(e.dataTransfer); });
+window.__qmDropFiles = files => { if (!msgInput.disabled) addToTray([...files]); };       // the shell hands over files dropped outside this frame
+window.__qmAddFiles = files => { addToTray(files); return trayFiles.length; };            // plugins with "attach" (they only fill the tray; you press Send)
+
 const tray = $("tray"), trayFiles = [];
 const TRAY_MAX = 10;
 function addToTray(files) {
@@ -1785,8 +1811,10 @@ async function pasteFile(file) {
 }
 msgInput.addEventListener("paste", e => {
   const cd = e.clipboardData;
+  const all = [...(cd?.files || [])];
+  if (all.length > 1 || (all.length === 1 && !/^image\//.test(all[0].type || ""))) { e.preventDefault(); addToTray(all); return; }   // several files, or a file that isn't a picture: straight to the tray
   const item = [...(cd?.items || [])].find(i => i.type.startsWith("image/"));
-  const file = item?.getAsFile() || [...(cd?.files || [])].find(f => f.type.startsWith("image/"));
+  const file = item?.getAsFile() || all.find(f => f.type.startsWith("image/"));
   if (!file) return;
   e.preventDefault();
   pasteFile(file);

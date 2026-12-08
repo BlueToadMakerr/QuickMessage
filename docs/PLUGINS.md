@@ -110,10 +110,14 @@ Risk is what the review shows. **Since** is the site version that added it.
 | Permission | Risk | Allows | Since |
 |---|---|---|---|
 | `clipboard` | medium | `qm.clipboard.write()` | 1.48.0 |
+| `clipboardRead` | high | `qm.clipboard.read()`: reads the text on your clipboard; you are asked every time. Returns the text or `null` if you decline | 1.90.0 |
 | `share` | low | `qm.share(text)`: share sheet, or copies the text when sharing isn't available | 1.52.0 |
 | `download` | medium | `qm.download.save(name, text\|object, mimeType)`: asks you first, 5 MB at most | 1.52.0 |
 | `files` | medium | `qm.files.pick({accept})`: you choose one file (2 MB at most); returns `{name, size, type, text \| base64}` or `null` | 1.52.0 |
+| `attach` | medium | `qm.chat.attach(files)`: puts files in the open chat's attachment tray (you still press Send, and can remove them) | 1.90.0 |
 | `links` | medium | `qm.links.open(url)`: https only, you confirm each address | 1.52.0 |
+| `location` | high | `qm.location.get({precise?})`: asks where you are; you are asked every time. Returns `{lat, lon, accuracy, time}` or `null` | 1.90.0 |
+| `wakeLock` | low | `qm.screen.keepAwake(on)`: keeps the screen on while the plugin runs | 1.90.0 |
 
 ### Network & control
 
@@ -232,10 +236,14 @@ Every method that talks to the site returns a Promise. **Needs** names the permi
 | Call | Needs | Since | Details |
 |---|---|---|---|
 | `qm.clipboard.write(text)` | `clipboard` | 1.48.0 | Returns a boolean; the browser may refuse when the page isn't in front. |
+| `qm.clipboard.read()` | `clipboardRead` | 1.90.0 | Asks you first. Resolves the text, or `null` if you decline. |
 | `qm.share(text)` | `share` | 1.52.0 | |
 | `qm.download.save(name, data, mimeType?)` | `download` | 1.52.0 | |
-| `qm.files.pick({accept?})` | `files` | 1.52.0 | |
+| `qm.files.pick({accept?, multiple?})` | `files` | 1.52.0 | With `multiple: true` (1.90.0) you can choose up to 10 files (5 MB in all) and get an array of `{name, size, type, text \| base64}`; without it, one file (2 MB) as before. |
+| `qm.chat.attach(files)` | `attach` | 1.90.0 | `files` is an array (max 10, 5 MB in all) of `{name, type?, text \| base64}`. They appear in the tray above the message box; resolves how many were added. Needs a chat to be open. |
 | `qm.links.open(url)` | `links` | 1.52.0 | |
+| `qm.location.get({precise?})` | `location` | 1.90.0 | Asks you first (and your device may ask too). Rejects when location is off or not allowed. |
+| `qm.screen.keepAwake(on)` | `wakeLock` | 1.90.0 | `true` keeps the screen awake, `false` lets it sleep again. Released when the plugin stops. Rejects where the browser has no wake lock. |
 
 ### Calls and developer info
 
@@ -440,7 +448,7 @@ Importing a file with the same `id` (or the same name and author) replaces the i
 | `qm.chat.send` | 5 per 10 seconds |
 | `qm.beforeSend` | 1 second per plugin, then the message goes unchanged |
 | `qm.bus.emit` | 20 KB |
-| `qm.download.save` / `qm.files.pick` | 5 MB / 2 MB |
+| `qm.download.save` / `qm.files.pick` | 5 MB / 2 MB (5 MB in all with `multiple`) |
 | Buttons, commands, shortcuts, windows | 6, 10, 10, 4 per plugin |
 
 Plugins have no access to Firebase, other people's accounts or devices. They can send messages as you only with `send` / `beforeSend` / `editOwn` / `deleteOwn` / `unsandboxed`.
@@ -469,6 +477,7 @@ The API number stays **1**: every addition so far is optional, so a plugin only 
 | 1.85.0 | `watchEdits`, `watchDeletes`; events `message-edited`, `message-deleted`. |
 | 1.86.0 | `watchMessages`, `typing`, `unread`, `watchReads`, `watchCalls`; events `chat-message`, `typing`, `unread-change`, `message-read`, `incoming-call`; `qm.chats.unread()`. |
 | 1.87.2 | `theme`, `nav`, `people`, `watchChatList`, `markRead`; `qm.theme`, `qm.nav`, `qm.people`, `qm.chats.markRead / markAllRead`; events `chat-added`, `chat-removed`. |
+| 1.90.0 | `clipboardRead`, `attach`, `location`, `wakeLock`; `qm.clipboard.read`, `qm.chat.attach`, `qm.location.get`, `qm.screen.keepAwake`; `qm.files.pick({multiple})`. |
 | 1.88.0 | `addMembers`; `qm.chat.addUser`, `qm.chat.addBot`, `qm.chat.myBots`. |
 
 *Keeping this current:* when you add a permission, call or event, add it to the tables above with its **Since** version and a line in section 13, then run `python3 tools/build-docs.py`.

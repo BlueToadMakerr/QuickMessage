@@ -363,6 +363,12 @@ qm.on('chat-open', () =&gt; qm.toast('You opened a chat'));
 <td>1.48.0</td>
 </tr>
 <tr>
+<td><code>clipboardRead</code></td>
+<td>high</td>
+<td><code>qm.clipboard.read()</code>: reads the text on your clipboard; you are asked every time. Returns the text or <code>null</code> if you decline</td>
+<td>1.90.0</td>
+</tr>
+<tr>
 <td><code>share</code></td>
 <td>low</td>
 <td><code>qm.share(text)</code>: share sheet, or copies the text when sharing isn't available</td>
@@ -381,10 +387,28 @@ qm.on('chat-open', () =&gt; qm.toast('You opened a chat'));
 <td>1.52.0</td>
 </tr>
 <tr>
+<td><code>attach</code></td>
+<td>medium</td>
+<td><code>qm.chat.attach(files)</code>: puts files in the open chat's attachment tray (you still press Send, and can remove them)</td>
+<td>1.90.0</td>
+</tr>
+<tr>
 <td><code>links</code></td>
 <td>medium</td>
 <td><code>qm.links.open(url)</code>: https only, you confirm each address</td>
 <td>1.52.0</td>
+</tr>
+<tr>
+<td><code>location</code></td>
+<td>high</td>
+<td><code>qm.location.get({precise?})</code>: asks where you are; you are asked every time. Returns <code>{lat, lon, accuracy, time}</code> or <code>null</code></td>
+<td>1.90.0</td>
+</tr>
+<tr>
+<td><code>wakeLock</code></td>
+<td>low</td>
+<td><code>qm.screen.keepAwake(on)</code>: keeps the screen on while the plugin runs</td>
+<td>1.90.0</td>
 </tr>
 </tbody>
 </table></div>
@@ -911,6 +935,12 @@ qm.on('chat-open', () =&gt; qm.toast('You opened a chat'));
 <td>Returns a boolean; the browser may refuse when the page isn't in front.</td>
 </tr>
 <tr>
+<td><code>qm.clipboard.read()</code></td>
+<td><code>clipboardRead</code></td>
+<td>1.90.0</td>
+<td>Asks you first. Resolves the text, or <code>null</code> if you decline.</td>
+</tr>
+<tr>
 <td><code>qm.share(text)</code></td>
 <td><code>share</code></td>
 <td>1.52.0</td>
@@ -923,16 +953,34 @@ qm.on('chat-open', () =&gt; qm.toast('You opened a chat'));
 <td></td>
 </tr>
 <tr>
-<td><code>qm.files.pick({accept?})</code></td>
+<td><code>qm.files.pick({accept?, multiple?})</code></td>
 <td><code>files</code></td>
 <td>1.52.0</td>
-<td></td>
+<td>With <code>multiple: true</code> (1.90.0) you can choose up to 10 files (5 MB in all) and get an array of <code>{name, size, type, text | base64}</code>; without it, one file (2 MB) as before.</td>
+</tr>
+<tr>
+<td><code>qm.chat.attach(files)</code></td>
+<td><code>attach</code></td>
+<td>1.90.0</td>
+<td><code>files</code> is an array (max 10, 5 MB in all) of <code>{name, type?, text | base64}</code>. They appear in the tray above the message box; resolves how many were added. Needs a chat to be open.</td>
 </tr>
 <tr>
 <td><code>qm.links.open(url)</code></td>
 <td><code>links</code></td>
 <td>1.52.0</td>
 <td></td>
+</tr>
+<tr>
+<td><code>qm.location.get({precise?})</code></td>
+<td><code>location</code></td>
+<td>1.90.0</td>
+<td>Asks you first (and your device may ask too). Rejects when location is off or not allowed.</td>
+</tr>
+<tr>
+<td><code>qm.screen.keepAwake(on)</code></td>
+<td><code>wakeLock</code></td>
+<td>1.90.0</td>
+<td><code>true</code> keeps the screen awake, <code>false</code> lets it sleep again. Released when the plugin stops. Rejects where the browser has no wake lock.</td>
 </tr>
 </tbody>
 </table></div>
@@ -1311,7 +1359,7 @@ qm.toast(j.setup + ' ' + j.punchline);
 </tr>
 <tr>
 <td><code>qm.download.save</code> / <code>qm.files.pick</code></td>
-<td>5 MB / 2 MB</td>
+<td>5 MB / 2 MB (5 MB in all with <code>multiple</code>)</td>
 </tr>
 <tr>
 <td>Buttons, commands, shortcuts, windows</td>
@@ -1377,6 +1425,10 @@ qm.toast(j.setup + ' ' + j.punchline);
 <tr>
 <td>1.87.2</td>
 <td><code>theme</code>, <code>nav</code>, <code>people</code>, <code>watchChatList</code>, <code>markRead</code>; <code>qm.theme</code>, <code>qm.nav</code>, <code>qm.people</code>, <code>qm.chats.markRead / markAllRead</code>; events <code>chat-added</code>, <code>chat-removed</code>.</td>
+</tr>
+<tr>
+<td>1.90.0</td>
+<td><code>clipboardRead</code>, <code>attach</code>, <code>location</code>, <code>wakeLock</code>; <code>qm.clipboard.read</code>, <code>qm.chat.attach</code>, <code>qm.location.get</code>, <code>qm.screen.keepAwake</code>; <code>qm.files.pick({multiple})</code>.</td>
 </tr>
 <tr>
 <td>1.88.0</td>

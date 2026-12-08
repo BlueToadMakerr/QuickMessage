@@ -202,7 +202,7 @@ class MainActivity : Activity() {
             }
             override fun onShowFileChooser(w: WebView, cb: ValueCallback<Array<Uri>>, p: FileChooserParams): Boolean {
                 fileCb?.onReceiveValue(null); fileCb = cb
-                return try { startActivityForResult(p.createIntent(), REQ_FILE); true } catch (_: Exception) { fileCb = null; false }
+                return try { startActivityForResult(chooserIntent(p), REQ_FILE); true } catch (_: Exception) { fileCb = null; false }
             }
         }
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
@@ -472,12 +472,27 @@ class MainActivity : Activity() {
         if (granted.isEmpty()) r.deny() else r.grant(granted.toTypedArray())
     }
 
+    /** The file picker. "multiple" on the page's file input must really allow several, and every one picked (a clip list, or a single
+     *  address) is handed back: the chat then puts them all in its tray. */
+    private fun chooserIntent(p: WebChromeClient.FileChooserParams): Intent {
+        val i = p.createIntent()
+        if (p.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE) i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        return i
+    }
+    private fun pickedUris(res: Int, data: Intent?): Array<Uri>? {
+        if (res != RESULT_OK || data == null) return null
+        val out = ArrayList<Uri>()
+        data.clipData?.let { c -> for (k in 0 until c.itemCount) c.getItemAt(k).uri?.let { if (!out.contains(it)) out.add(it) } }
+        data.data?.let { if (!out.contains(it)) out.add(it) }
+        return if (out.isEmpty()) null else out.toTypedArray()
+    }
+
     // ------------------------------------------------------------------ screen share + results
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(req: Int, res: Int, data: Intent?) {
         super.onActivityResult(req, res, data)
         when (req) {
-            REQ_FILE -> { fileCb?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(res, data)); fileCb = null }
+            REQ_FILE -> { fileCb?.onReceiveValue(pickedUris(res, data)); fileCb = null }
             REQ_PROJECTION -> {
                 if (res == RESULT_OK && data != null) beginProjection(res, data)
                 else js("window.__qmScreenState&&window.__qmScreenState('denied')")

@@ -680,3 +680,16 @@ window.__qmPasteImage = (mime, b64, name) => {
   const target = focused || found.find(w => { try { return w.frameElement && !w.frameElement.closest("[hidden]"); } catch (_) { return false; } }) || found[0];
   try { target?.__qmPasteImage(mime, b64, name); } catch (_) { /* ignore */ }
 };
+
+// Files dragged onto the app outside the chat itself: never let the browser open them in place of the app; hand them to the open chat.
+{
+  const files = e => [...(e.dataTransfer?.types || [])].includes("Files");
+  addEventListener("dragover", e => { if (files(e)) e.preventDefault(); });
+  addEventListener("drop", e => {
+    if (!files(e)) return; e.preventDefault();
+    const list = [...e.dataTransfer.files]; if (!list.length) return;
+    const walk = (w, out) => { try { if (w !== window && typeof w.__qmDropFiles === "function") out.push(w); } catch (_) { /* cross-origin */ } try { for (let i = 0; i < w.frames.length; i++) walk(w.frames[i], out); } catch (_) { /* ignore */ } return out; };
+    const t = walk(window, []).find(w => { try { return w.frameElement && !w.frameElement.closest("[hidden]"); } catch (_) { return false; } });
+    try { t?.__qmDropFiles(list); } catch (_) { /* ignore */ }
+  });
+}

@@ -1279,3 +1279,7 @@ details.plugin-perms>summary{cursor:pointer;font-size:.85rem}
 .doc-page{min-width:0;width:100%;box-sizing:border-box;overflow-wrap:anywhere}
 .doc-page pre,.doc-page .doc-table{max-width:100%}
 .doc-page .doc-table td,.doc-page .doc-table th{overflow-wrap:normal}
+
+/* "Drop files to add them" while dragging files over the chat */
+.drop-hint { position: fixed; inset: .6rem; z-index: 90; display: grid; place-items: center; border: 2px dashed var(--accent, #4f46e5); border-radius: 18px; background: color-mix(in srgb, var(--accent, #4f46e5) 14%, var(--bg, #fff)); color: var(--accent, #4f46e5); font-weight: 600; font-size: 1.1rem; pointer-events: none; }
+.drop-hint[hidden] { display: none; }
