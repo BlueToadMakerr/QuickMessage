@@ -2,6 +2,11 @@
 
 Newest first. Older rounds (1–43) are kept below exactly as they were written.
 
+## 1.90.1 — apps update again after the repo move
+
+- The new repo restarted the workflow run counter (APK showed 1.0.7, build 1007) while phones already had build 1146, so Android refused to update. Version numbers are now run number + 200 (build = 1000 + that), so the next build is above 1146 and keeps rising. Same for the iOS builds and `android.json` / `ios.json`.
+- The APK you installed over (1.0.146, build 1146) is the highest build any phone has, so the next build (1.0.2xx, build 12xx) is newer than it. Nothing to uninstall.
+
 ## 1.90.0 — drag and drop files, several files at once, more plugin permissions
 
 - **Drag and drop**: drag files onto a chat (or onto the paperclip window) and they go into the tray above the message box, with a "Drop files to add them" hint while you drag. Files dropped on the rest of the app go to the open chat instead of the browser opening them. Folders are skipped with a note.

@@ -261,8 +261,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { ref: "${{ github.ref_name }}" }
-      - name: "Version number (1000 + run number, so it is above the old builds)"
-        run: echo "QM_BUILD=$((1000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+      - name: "Version number (run number + 200, build = 1000 + that; the repo move restarted the run counter, and the phones already have build 1146)"
+        run: |
+          N=$((200 + GITHUB_RUN_NUMBER))
+          echo "QM_NAME=1.0.$N" >> "$GITHUB_ENV"; echo "QM_BUILD=$((1000 + N))" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
@@ -319,7 +321,6 @@ jobs:
     if: needs.prepare.outputs.ios == 'true'
     runs-on: macos-latest
     env:
-      NAME: 1.0.${{ github.run_number }}
       HOMEBREW_NO_AUTO_UPDATE: 1
       HOMEBREW_NO_INSTALL_CLEANUP: 1
       HOMEBREW_NO_ENV_HINTS: 1
@@ -328,7 +329,8 @@ jobs:
         with: { ref: "${{ github.ref_name }}" }
       - name: Tools and version number
         run: |
-          echo "BUILD=$((1000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+          N=$((200 + GITHUB_RUN_NUMBER))          # run number + 200: the repo move restarted the run counter
+          echo "NAME=1.0.$N" >> "$GITHUB_ENV"; echo "BUILD=$((1000 + N))" >> "$GITHUB_ENV"
           brew install xcodegen ldid
       - name: Generate the Xcode project and build (unsigned)
         working-directory: ios
@@ -367,7 +369,6 @@ jobs:
     if: needs.prepare.outputs.ios == 'true'
     runs-on: macos-latest
     env:
-      NAME: 1.0.${{ github.run_number }}
       HOMEBREW_NO_AUTO_UPDATE: 1
       HOMEBREW_NO_INSTALL_CLEANUP: 1
       HOMEBREW_NO_ENV_HINTS: 1
@@ -377,7 +378,7 @@ jobs:
       - name: Build for the iOS Simulator
         working-directory: ios
         run: |
-          BUILD=$((1000 + GITHUB_RUN_NUMBER))
+          N=$((200 + GITHUB_RUN_NUMBER)); NAME=1.0.$N; BUILD=$((1000 + N))
           brew install xcodegen
           xcodegen generate
           # boot a simulator, then: xcrun simctl install booted QuickMessage.app && xcrun simctl launch booted app.quickmessage.chat
@@ -420,7 +421,7 @@ jobs:
       - name: Version files
         if: env.HAS_FTP == 'true'
         run: |
-          code=$((1000 + RUN)); name="1.0.$RUN"; built=$(date -u +%FT%TZ)
+          N=$((200 + RUN)); code=$((1000 + N)); name="1.0.$N"; built=$(date -u +%FT%TZ)
           htaccess='AddType application/vnd.android.package-archive .apk\nAddType application/octet-stream .ipa\nAddType application/octet-stream .tipa\n'
           mkdir -p dl-android dl-ios
           if [ "${{ needs.android.result }}" = "success" ] && [ -f builds/quickmessage-debug/app-debug.apk ]; then

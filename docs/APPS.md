@@ -11,7 +11,7 @@ prepare (what changed? unpack an uploaded zip) ─┬─► site  (website → F
 - **Importing:** upload the **encrypted** zip (`quickmessage-callNN.qmenc`, made with `tools/encrypt-zip.sh`) into `incoming/`; the matching parts run (Android build if `android/` changed, iOS if `ios/`, website upload otherwise) and files that are not in the zip any more are removed. The workflow decrypts it with the repository secret `QM_ZIP_KEY` (the private RSA key: Settings → Secrets and variables → Actions → New repository secret, whole key text including the BEGIN/END lines). The import commit is named after the version in `docs/CHANGELOG.md`; all `*.zip` / `*.qmenc` files are removed from the git history afterwards (force-push, `[skip ci]`). GitHub still serves old commits by hash, which is why the upload is encrypted. A plain `.zip` still imports but logs a warning.
 - **Manual runs** ("Run workflow") only import a waiting `incoming/*.qmenc`; with none they exit without building or deploying anything.
 - Ordinary pushes build / upload only what they touched.
-- Build number = 1000 + workflow run number (`versionCode` / `BUILD`).
+- Version number N = workflow run number + 200 (the move to the new repo restarted the run counter while phones already had build 1146); name `1.0.N`, build (`versionCode` / `BUILD`) = 1000 + N. Never lower this offset.
 - Repository secrets: `FTP_SERVER`, `FTP_USERNAME`, `FTP_PASSWORD`, `FTP_DIR`, optional `FTP_PROTOCOL`, `FTP_PORT`, `WORKFLOW_PAT` (lets the importer update `.github`).
 - Site address: `Config.SITE_URL` in `android/.../Api.kt`, `siteURL` in `ios/QuickMessage/WebView.swift`.
 - Details for Android: [`android/README.md`](../android/README.md).
