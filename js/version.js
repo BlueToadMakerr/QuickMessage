@@ -1,11 +1,12 @@
-// Site version. Bump SITE_VERSION here and in version.json (the file the check reads) on every release.
+// Site version = the build number (1200 + the workflow run number). The workflow stamps SITE_VERSION here and in version.json on every site deploy,
+// so the numbers match the APK / iOS build of the same run; the value committed here is only the last known build (self-hosted copies).
 // API_VERSION is the plugin API (docs: plugin-docs.html): it only changes when a plugin could stop working.
-export const SITE_VERSION = "1.90.1";
+export const SITE_VERSION = "1209";
 export const API_VERSION = 1;
 import { saverOn, onSaverChange } from "./datasaver.js";
 
-/** "1.2.3" shaped? */
-export const validVer = v => typeof v === "string" && /^\d{1,4}\.\d{1,5}\.\d{1,6}$/.test(v);
+/** A build number ("1209") or the older "1.2.3" shape? */
+export const validVer = v => typeof v === "string" && (/^\d{1,9}$/.test(v) || /^\d{1,4}\.\d{1,5}\.\d{1,6}$/.test(v));
 /** <0 when a is older than b, 0 when equal, >0 when newer. */
 export function cmpVer(a, b) {
   const x = String(a).split(".").map(Number), y = String(b).split(".").map(Number);

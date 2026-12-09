@@ -16,7 +16,7 @@ android {
         // Every GitHub build gets a higher versionCode, so a new APK installs over the old one.
         val run = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
         versionCode = System.getenv("QM_BUILD")?.toIntOrNull() ?: (100 + run)
-        versionName = System.getenv("QM_NAME") ?: "1.0.$run"
+        versionName = System.getenv("QM_NAME") ?: "$run"
     }
     // One fixed signing key for every build. Android only installs an update over an app signed with the SAME key; the CI's random
     // debug key is why updates used to fail with "conflicts with an existing package". Override with your own key through the QM_* variables

@@ -2,10 +2,14 @@
 
 Newest first. Older rounds (1–43) are kept below exactly as they were written.
 
-## 1.90.1 — apps update again after the repo move
+## Build 1209 — one version number everywhere
 
-- The new repo restarted the workflow run counter (APK showed 1.0.7, build 1007) while phones already had build 1146, so Android refused to update. Version numbers are now run number + 200 (build = 1000 + that), so the next build is above 1146 and keeps rising. Same for the iOS builds and `android.json` / `ios.json`.
-- The APK you installed over (1.0.146, build 1146) is the highest build any phone has, so the next build (1.0.2xx, build 12xx) is newer than it. Nothing to uninstall.
+From here on a version is just the **build number** `N = 1200 + the workflow run number`, and the changelog is headed by it (earlier entries keep their old 1.x.y names; 1.90.1 ≈ build 1208).
+
+- The workflow stamps `N` into `js/version.js` and `version.json` on every site deploy, and uses the same `N` as the APK's `versionCode` **and** `versionName`, the iOS build number and version, and `android.json` / `ios.json`. An app that wasn't rebuilt in that run keeps its older number and the "update available" bar shows until the next APK / ipa; then it matches again.
+- The site's version check, plugin `minSite` and the plugin docs accept build numbers (old `1.x.y` values still work; a build number always counts as newer than them). Plugin permission "Since" values from now on are build numbers.
+- Why the previous APK was refused: the new repo restarted the run counter (APK 1.0.7 / build 1007 vs the installed build 1146). Numbers now start at 1201.
+- Signing: the workflow reads the keystore from the repository secrets only. The installed app is signed with the **old** key (`quickmessage.jks`, alias `quickmessage`, passwords `quickmessage`), so the four `ANDROID_*` secrets must hold that key, not the newer `prodkey` one, or Android says "signed with a different key". See docs/APPS.md.
 
 ## 1.90.0 — drag and drop files, several files at once, more plugin permissions
 

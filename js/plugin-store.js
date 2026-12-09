@@ -196,7 +196,7 @@ export function normalize(raw) {
   if (code.length > MAX_CODE) throw new Error("The code is too long (200,000 characters at most).");
   const apiVersion = Number.isInteger(raw.apiVersion) ? raw.apiVersion : API_VERSION;
   const minSite = raw.minSite ? String(raw.minSite).trim() : "";
-  if (minSite && !validVer(minSite)) throw new Error("“Minimum site version” must look like 1.44.0.");
+  if (minSite && !validVer(minSite)) throw new Error("“Minimum site version” must be a build number (like 1210) or look like 1.44.0.");
   const updateUrl = raw.updateUrl ? String(raw.updateUrl).trim() : "";
   if (updateUrl && !/^https:\/\//i.test(updateUrl)) throw new Error("The update address must start with https://");
   return {
