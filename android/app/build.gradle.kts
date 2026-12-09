@@ -18,7 +18,7 @@ android {
         versionCode = System.getenv("QM_BUILD")?.toIntOrNull() ?: (100 + run)
         versionName = System.getenv("QM_NAME") ?: "$run"
     }
-    // One fixed signing key for every build. Android only installs an update over an app signed with the SAME key; the CI's random
+    // One fixed signing key for every build (the workflow prints its fingerprint in the run summary). Android only installs an update over an app signed with the SAME key; the CI's random
     // debug key is why updates used to fail with "conflicts with an existing package". Override with your own key through the QM_* variables
     // (the workflow fills them from the ANDROID_KEYSTORE_B64 / ANDROID_STORE_PASS / ANDROID_KEY_ALIAS / ANDROID_KEY_PASS secrets when they exist).
     signingConfigs {
