@@ -292,6 +292,13 @@ jobs:
           echo "QM_STORE_PASS=${{ secrets.ANDROID_STORE_PASS }}" >> "$GITHUB_ENV"
           echo "QM_KEY_ALIAS=${{ secrets.ANDROID_KEY_ALIAS }}" >> "$GITHUB_ENV"
           echo "QM_KEY_PASS=${{ secrets.ANDROID_KEY_PASS }}" >> "$GITHUB_ENV"
+      - name: Which signing key is this? (prints the public SHA-256 fingerprint only)
+        run: |
+          ks="${QM_KEYSTORE:-android/app/quickmessage.jks}"
+          if [ -f "$ks" ]; then
+            fp=$(keytool -list -v -keystore "$ks" -storepass "${QM_STORE_PASS:-quickmessage}" -alias "${QM_KEY_ALIAS:-quickmessage}" 2>/dev/null | grep -m1 'SHA256:' | sed 's/.*SHA256: *//')
+            echo "::notice title=Android signing key::SHA-256 ${fp:-could not be read (wrong alias or password?)} from ${QM_KEYSTORE:+the repository secrets}${QM_KEYSTORE:-the keystore file}. Installed apps only update if this equals the fingerprint of the key they were signed with."
+          fi
       - name: Push notifications (optional secret GOOGLE_SERVICES_JSON)
         env:
           GS_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
