@@ -2,6 +2,13 @@
 
 Newest first. Older rounds (1–43) are kept below exactly as they were written.
 
+## Build 1211 — calls on Android, locked chat, call waiting
+
+- **Locked chat is now airtight:** if the chat was already open when the phone locked in a call, the page restarts and shows only messages sent since the call began. Whatever was loaded or scrolled to before is gone, and scrolling up can't reach older messages.
+- **Ring while in a call (call waiting):** the ring is a quiet heads-up notice with Answer / Decline. There is no full-screen alert and no looping ringtone, and it doesn't create a second system call. In the app, the incoming screen says you're in a call and Answer ends the current call and joins the new one (with the usual confirmation).
+- **Another call on the phone:** while a mobile call or another calling app takes the audio, your microphone is muted automatically and comes back afterwards. If you mute yourself in the meantime, it stays muted. Joining a call while the phone is already in another call asks first.
+- Not tested on a real device (Kotlin is not built here).
+
 ## Build 1210 — lock screen, fullscreen, quiet notifications
 
 - **Phone locks during a call (Android):** the app now notices the screen turning off while you are in a call, stays on top of the lock screen, jumps to the call screen, and shows only messages sent since the call began. Back / other navigation asks you to unlock.

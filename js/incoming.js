@@ -73,18 +73,22 @@ async function show(ring) {
   const self = ring.fromUid === opts.uid;
   root.querySelector(".ic-av").replaceChildren(avatarEl(caller.displayName, caller.pfp, "avatar-lg"));
   root.querySelector(".ic-name").textContent = self ? "Your other device" : caller.displayName;
+  const busy = !!(opts.busy && opts.busy());
+  root.querySelector(".ic-label").textContent = busy ? "Incoming call — you're in a call" : "Incoming call";
+  root.querySelector(".answer").setAttribute("aria-label", busy ? "End current call and answer" : "Answer");
+  root.querySelector(".answer").title = busy ? "End current call and answer" : "Answer";
   root.querySelector(".ic-chat").textContent = self ? "is in a call — join from this device?" : (chatName ? `is calling you in “${chatName}”` : "is calling you");
   try { (window.top.QM || window.QM)?.plugins?.emit("incoming-call", { chatId: ring.chatId, fromName: self ? "" : caller.displayName, chatName, self }); } catch (_) { /* a plugin must never break the call screen */ }
   root.hidden = false;
   document.title = "📞 " + document.title.replace(/^📞 /, "");
-  startTone();
+  if (!busy) startTone();          // in a call a ring tone would play into the call: the screen alone says so
   clearTimeout(ttl);
   ttl = setTimeout(() => dismiss(false), RING_TTL_MS);
   root.querySelector(".answer").focus({ preventScroll: true });
 }
 
 /**
- * @param {{uid:string, onAnswer:(chatId:string)=>void, inCall?:(chatId:string)=>boolean}} o
+ * @param {{uid:string, onAnswer:(chatId:string)=>void, inCall?:(chatId:string)=>boolean, busy?:()=>boolean}} o
  * @returns {() => void} stop
  */
 export function watchIncomingCalls(o) {

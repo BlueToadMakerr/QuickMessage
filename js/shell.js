@@ -401,12 +401,18 @@ function showCall() {
   renderBar();
 }
 
+let extMuted = false;
 async function openCall(chatId) {
   if (!chatId) return;
   const { callFrame } = els();
   if (st.call.joined && st.call.chatId !== chatId) {
     if (!(await confirmDialog({ title: "Already in a call", message: "You're already in a call. Leave it and join this one?", okText: "Leave and join" }))) return;
     await leaveCall(true);
+  }
+  // Another call on the phone (a mobile call, or a different calling app): ask first instead of two calls fighting for the microphone.
+  if (!st.call.joined) {
+    let other = false; try { other = !!(window.QMApp && window.QMApp.otherCallActive && window.QMApp.otherCallActive()); } catch (_) { /* ignore */ }
+    if (other && !(await confirmDialog({ title: "You're on another call", message: "Your phone is in a call with another app. Joining this call will cut into that one. Join anyway?", okText: "Join anyway" }))) return;
   }
   // Only a different call (or none yet) loads the frame: opening the call you're already in never reloads it.
   if (callFrame.dataset.chat !== chatId) {
@@ -575,6 +581,8 @@ export const QM = (window.QM = {
   openChat, openPane, closeDetail, androidBack, openCall, minimizeCall, callEnded, setCallState, frameReady, frameEscaped, frameFatal, frameFailed,
   isSplit: () => split.matches,
   toggleMute: () => callWin()?.toggleMute(), toggleDeafen: () => callWin()?.toggleDeafen(), toggleScreen: () => callWin()?.toggleScreen(), hangup: () => leaveCall(),
+  // The phone took the audio for another call (Android): mute while it lasts, and only undo what we muted ourselves.
+  externalCall: on => { try { if (on) { if (st.call.joined && !st.call.muted) { extMuted = true; callWin()?.toggleMute(); } } else if (extMuted) { extMuted = false; if (st.call.muted) callWin()?.toggleMute(); } } catch (_) { /* ignore */ } },
   protect: { active: () => prot.on, since: () => st.call.joinedAt || st.call.startLocal || prot.since, unlock: askUnlock },
   debugWatch: () => [...watch.values()].map(w => w.url + ":" + w.tries),
   get state() { return st; }
@@ -654,7 +662,8 @@ export function initShell(userId) {
   stopRings = watchIncomingCalls({
     uid,
     onAnswer: chatId => { try { window.QMApp && window.QMApp.bringToFront && window.QMApp.bringToFront(); } catch (_) {} setTimeout(() => { openChat(chatId); openCall(chatId); }, 250); },
-    inCall: chatId => st.call.chatId === chatId
+    inCall: chatId => st.call.chatId === chatId,
+    busy: () => !!st.call.joined
   });
 }
 

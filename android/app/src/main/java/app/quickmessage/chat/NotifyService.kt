@@ -457,7 +457,7 @@ class NotifyService : Service() {
         val id = r.optString("ringId"); val from = r.optString("fromUid")
         if (id.isEmpty() || from == me || !seenRings.add(id)) return
         if (System.currentTimeMillis() - r.optLong("createdAt", 0) > 90_000) return     // an old ring left behind
-        if (MainActivity.visible) return                                                // the page shows its own call overlay
+        if (MainActivity.visible) return                                                // the page shows its own call overlay (also when in a call)
         if (mutedNow(chatId, "c")) return
         val who = nameOf(from)
         try { ensurePerson(from); ensureChatLook(chatId, "") } catch (_: Exception) {}
@@ -466,9 +466,11 @@ class NotifyService : Service() {
         val answer = open(chatId, true, rid + 1, answer = true)
         val decline = PendingIntent.getService(this, rid + 2, Intent(this, NotifyService::class.java).setAction(ACT_DECLINE).putExtra("chat", chatId),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val b = builder(CH_CALL).setSmallIcon(android.R.drawable.sym_action_call).setCategory(Notification.CATEGORY_CALL)
-            .setPriority(Notification.PRIORITY_MAX).setOngoing(true).setAutoCancel(false).setContentIntent(pi).setFullScreenIntent(pi, true)
-            .setTimeoutAfter(60_000).setVisibility(Notification.VISIBILITY_PUBLIC)
+        val busy = MainActivity.busy       // already in a call: a quiet "call waiting" notice (no full screen, no looping ringtone)
+        val b = builder(if (busy) CH_MSG else CH_CALL).setSmallIcon(android.R.drawable.sym_action_call).setCategory(Notification.CATEGORY_CALL)
+            .setPriority(if (busy) Notification.PRIORITY_HIGH else Notification.PRIORITY_MAX).setOngoing(!busy).setAutoCancel(busy).setContentIntent(pi)
+            .setTimeoutAfter(if (busy) 30_000 else 60_000).setVisibility(Notification.VISIBILITY_PUBLIC)
+        if (!busy) b.setFullScreenIntent(pi, true)
         if (Build.VERSION.SDK_INT >= 31) {
             val person = android.app.Person.Builder().setName(if (chatGroup[chatId] == true) "$who · ${chatLabel[chatId]}" else who).setImportant(true).apply { (chatBmp[chatId] ?: personBmp[from])?.let { setIcon(android.graphics.drawable.Icon.createWithBitmap(it)) } }.build()
             b.setStyle(Notification.CallStyle.forIncomingCall(person, decline, answer))
@@ -479,8 +481,9 @@ class NotifyService : Service() {
             chatBmp[chatId]?.let { b.setLargeIcon(it) }
         }
         val n = b.build()
-        n.flags = n.flags or Notification.FLAG_INSISTENT or Notification.FLAG_NO_CLEAR        // the ringtone keeps looping until you act
+        if (!busy) n.flags = n.flags or Notification.FLAG_INSISTENT or Notification.FLAG_NO_CLEAR        // the ringtone keeps looping until you act
         nm().notify(rid, n)
+        if (busy) return          // a second system call entry would fight the one for the call you are in
         Telecomm.incoming(this, chatId, if (chatGroup[chatId] == true) "$who · ${chatLabel[chatId]}" else who)       // tells the system (and the car) about the call
     }
 

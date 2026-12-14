@@ -33,6 +33,8 @@ import org.json.JSONObject
 class MainActivity : Activity() {
     companion object {
         @Volatile var visible = false
+        /** True while a QuickMessage call is joined (read by NotifyService: a second ring is a quiet "call waiting" notice, not a full-screen alert). */
+        @Volatile var busy = false
         @Volatile var instance: MainActivity? = null
         const val EXTRA_CHAT = "chatId"
         const val EXTRA_RING = "ring"
@@ -578,7 +580,8 @@ class MainActivity : Activity() {
         @Suppress("DEPRECATION")
         @JavascriptInterface fun setInCall(joined: Boolean, shown: Boolean) = runOnUiThread {
             val wasIn = inCall
-            inCall = joined; callVisible = joined && shown
+            inCall = joined; callVisible = joined && shown; busy = joined
+            if (joined != wasIn) { if (joined) takeFocus() else dropFocus() }
             // Joined a call while the phone is locked (answered from the lock screen, or a call that started while it was locked):
             // lock the app down to the call until the user unlocks the phone.
             if (joined && locked()) {
@@ -625,6 +628,39 @@ class MainActivity : Activity() {
             }
         }
         private fun guardMode() { if (!modeGuardOn) { modeGuardOn = true; modeH.postDelayed(modeFix, 500) } }
+
+        // ---- other calls on the phone (a mobile / other-app call): while one is active our microphone is muted and comes back after
+        private var focusReq: android.media.AudioFocusRequest? = null
+        private var focusMuted = false
+        private val focusCb = android.media.AudioManager.OnAudioFocusChangeListener { ch ->
+            when (ch) {
+                AudioManager.AUDIOFOCUS_LOSS, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> { focusMuted = true; js("window.QM&&QM.externalCall&&QM.externalCall(true)") }
+                AudioManager.AUDIOFOCUS_GAIN -> if (focusMuted) { focusMuted = false; js("window.QM&&QM.externalCall&&QM.externalCall(false)") }
+            }
+        }
+        private fun takeFocus() {
+            try {
+                val am = getSystemService(AUDIO_SERVICE) as AudioManager
+                if (Build.VERSION.SDK_INT >= 26) {
+                    val r = android.media.AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                        .setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_VOICE_COMMUNICATION).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                        .setOnAudioFocusChangeListener(focusCb).build()
+                    focusReq = r; am.requestAudioFocus(r)
+                } else @Suppress("DEPRECATION") am.requestAudioFocus(focusCb, AudioManager.STREAM_VOICE_CALL, AudioManager.AUDIOFOCUS_GAIN)
+            } catch (_: Exception) {}
+        }
+        private fun dropFocus() {
+            try {
+                val am = getSystemService(AUDIO_SERVICE) as AudioManager
+                if (Build.VERSION.SDK_INT >= 26) focusReq?.let { am.abandonAudioFocusRequest(it) } else @Suppress("DEPRECATION") am.abandonAudioFocus(focusCb)
+            } catch (_: Exception) {}
+            focusReq = null; focusMuted = false
+        }
+        /** True while the phone is in (or ringing for) a call that is not ours: a mobile call, or another calling app. */
+        @JavascriptInterface fun otherCallActive(): Boolean {
+            val m = (getSystemService(AUDIO_SERVICE) as AudioManager).mode
+            return m == AudioManager.MODE_IN_CALL || m == AudioManager.MODE_RINGTONE || (m == AudioManager.MODE_IN_COMMUNICATION && !inCall)
+        }
 
         private fun startCallAudio(am: AudioManager) {
             if (mediaSep()) { am.mode = AudioManager.MODE_NORMAL; clearCallRoute(am); guardMode(); return }

@@ -144,7 +144,15 @@ if (new URLSearchParams(location.search).has("bubble")) {
   fit(); addEventListener("resize", fit); window.visualViewport && window.visualViewport.addEventListener("resize", fit);
 }
 const protect = () => { try { const q = (window.top && window.top.QM) || QM; return q && q.protect && q.protect.active() ? q.protect : null; } catch (_) { return null; } };
-setInterval(() => document.documentElement.classList.toggle("locked-chat", !!protect()), 700);
+let wasProtected = !!protect();
+setInterval(() => {
+  const on = !!protect();
+  document.documentElement.classList.toggle("locked-chat", on);
+  // The phone locked while this chat was already open: whatever was loaded or scrolled to is dropped and the page starts again
+  // showing only what was sent since the call began (scrolling up can no longer reach anything older).
+  if (on && !wasProtected) location.reload();
+  wasProtected = on;
+}, 700);
 
 // ---------- helpers ----------
 const isNearBottom = () => messagesDiv.scrollHeight - messagesDiv.scrollTop - messagesDiv.clientHeight < 80;
