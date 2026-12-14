@@ -2,6 +2,12 @@
 
 Newest first. Older rounds (1–43) are kept below exactly as they were written.
 
+## Build 1212 — calls alongside other apps' calls
+
+- **Joining a call while another app is in a call:** no more "Cannot place a call as there is an unholdable call" message. When another app's call is already running, ours joins without a system call entry (Android refuses one in that case).
+- **Another app's call starting while you're in a QuickMessage call:** our call can now be put on hold by Android instead of being hung up. Your microphone is muted while it is on hold and comes back when it resumes. Whether a given app allows this is up to that app and Android.
+- Not tested on a real device (Kotlin is not built here).
+
 ## Build 1211 — calls on Android, locked chat, call waiting
 
 - **Locked chat is now airtight:** if the chat was already open when the phone locked in a call, the page restarts and shows only messages sent since the call began. Whatever was loaded or scrolled to before is gone, and scrolling up can't reach older messages.

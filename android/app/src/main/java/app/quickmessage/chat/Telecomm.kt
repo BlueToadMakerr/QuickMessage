@@ -26,6 +26,8 @@ object Telecomm {
     const val EXTRA_CHAT = "qm_chat"
     const val EXTRA_WHO = "qm_who"
     @Volatile var current: QmConnection? = null
+    /** Another app's call was already running when ours started: its call can't be put on hold, so Telecom would refuse (and show "Cannot place a call"). Our call then runs without a system entry. */
+    @Volatile var otherCall = false
     @Volatile private var placedAt = 0L          // the system creates the connection a moment after placeCall(): don't place it twice
 
     private fun handle(ctx: Context) = PhoneAccountHandle(ComponentName(ctx, QmConnectionService::class.java), ACCOUNT_ID)
@@ -46,7 +48,7 @@ object Telecomm {
 
     /** A call is ringing: tell the system. */
     fun incoming(ctx: Context, chat: String, who: String) {
-        if (current != null || !register(ctx)) return
+        if (current != null || otherCall || !register(ctx)) return
         try {
             val extras = Bundle().apply {
                 putParcelable(TelecomManager.EXTRA_INCOMING_CALL_ADDRESS, uri(chat))
@@ -60,7 +62,7 @@ object Telecomm {
     fun active(ctx: Context, title: String) {
         val c = current
         if (c != null) { c.goActive(); return }
-        if (System.currentTimeMillis() - placedAt < 5000 || !register(ctx)) return
+        if (otherCall || System.currentTimeMillis() - placedAt < 5000 || !register(ctx)) return
         placedAt = System.currentTimeMillis()
         try {
             val extras = Bundle().apply {
@@ -99,6 +101,7 @@ object Telecomm {
 class QmConnection(private val ctx: Context, val chat: String, who: String, incoming: Boolean) : Connection() {
     init {
         setConnectionProperties(PROPERTY_SELF_MANAGED)
+        connectionCapabilities = connectionCapabilities or Connection.CAPABILITY_HOLD or Connection.CAPABILITY_SUPPORT_HOLD     // so another call can come in without ours being dropped
         setAudioModeIsVoip(true)
         setAddress(Uri.fromParts("quickmessage", chat.ifBlank { "call" }, null), TelecomManager.PRESENTATION_ALLOWED)
         setCallerDisplayName(who, TelecomManager.PRESENTATION_ALLOWED)
@@ -142,6 +145,17 @@ class QmConnection(private val ctx: Context, val chat: String, who: String, inco
     override fun onDisconnect() {
         startSvc(Intent(ctx, NotifyService::class.java).setAction(NotifyService.ACT_HANGUP))
         finish(DisconnectCause.LOCAL)
+    }
+    // Another call took over (a mobile call, or another app's): ours is put on hold, its microphone muted, and it resumes afterwards.
+    override fun onHold() {
+        if (done) return
+        setOnHold()
+        MainActivity.instance?.runOnUiThread { MainActivity.instance?.holdCall(true) }
+    }
+    override fun onUnhold() {
+        if (done) return
+        setActive()
+        MainActivity.instance?.runOnUiThread { MainActivity.instance?.holdCall(false) }
     }
     override fun onAbort() { finish(DisconnectCause.CANCELED) }
     override fun onCallAudioStateChanged(state: android.telecom.CallAudioState?) {

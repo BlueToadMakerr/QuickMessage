@@ -294,6 +294,8 @@ class MainActivity : Activity() {
             }
         }
     }
+    /** The system put our call on hold (or resumed it): the page mutes / unmutes the microphone. */
+    fun holdCall(on: Boolean) { js("window.QM&&QM.externalCall&&QM.externalCall(" + on + ")") }
     private fun ringTimeout() {
         // Opened over the lock screen by a ring and nothing was chosen (declined elsewhere, missed, timed out): close instead of a black screen.
         if (protectedMode && !inCall && locked()) closeProtected()
@@ -581,7 +583,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun setInCall(joined: Boolean, shown: Boolean) = runOnUiThread {
             val wasIn = inCall
             inCall = joined; callVisible = joined && shown; busy = joined
-            if (joined != wasIn) { if (joined) takeFocus() else dropFocus() }
+            if (joined != wasIn) { if (joined) { Telecomm.otherCall = Telecomm.current == null && otherCallActive(); takeFocus() } else { dropFocus(); Telecomm.otherCall = false } }
             // Joined a call while the phone is locked (answered from the lock screen, or a call that started while it was locked):
             // lock the app down to the call until the user unlocks the phone.
             if (joined && locked()) {
