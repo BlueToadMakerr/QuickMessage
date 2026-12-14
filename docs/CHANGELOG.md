@@ -2,6 +2,14 @@
 
 Newest first. Older rounds (1–43) are kept below exactly as they were written.
 
+## Build 1210 — lock screen, fullscreen, quiet notifications
+
+- **Phone locks during a call (Android):** the app now notices the screen turning off while you are in a call, stays on top of the lock screen, jumps to the call screen, and shows only messages sent since the call began. Back / other navigation asks you to unlock.
+- **No more black screen:** if the call ends while the phone is still locked, or the app was opened over the lock screen by a ring and nothing was chosen within a minute, the app now closes.
+- **Fullscreen on Android:** a call tile's fullscreen button makes the whole page fullscreen again (it had become an in-page expand). It falls back to expanding only if the browser refuses fullscreen.
+- **Notifications no longer re-send when the app opens or closes.** They change only when the conversation gets a new message, or when you tap "Mark as read" on the notification, so bubbles are left alone.
+- Not tested on a real device (Kotlin is not built here).
+
 ## Build 1209 — one version number everywhere
 
 From here on a version is just the **build number** `N = 1200 + the workflow run number`, and the changelog is headed by it (earlier entries keep their old 1.x.y names; 1.90.1 ≈ build 1208).

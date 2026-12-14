@@ -80,6 +80,7 @@ class MainActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         Config.init(this)
         super.onCreate(b)
+        try { if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenOffReceiver, android.content.IntentFilter(Intent.ACTION_SCREEN_OFF), RECEIVER_NOT_EXPORTED) else registerReceiver(screenOffReceiver, android.content.IntentFilter(Intent.ACTION_SCREEN_OFF)) } catch (_: Exception) {}
         instance = this
         // The colour last used behind the page (saved by setBars): the webview is painted with it from the first frame, so loading a page never flashes white.
         val night = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
@@ -264,7 +265,7 @@ class MainActivity : Activity() {
     private fun open(i: Intent?) {
         val chat = i?.getStringExtra(EXTRA_CHAT)
         if (i?.getBooleanExtra(EXTRA_RING, false) == true) {
-            if (locked()) protectedMode = true
+            if (locked()) { protectedMode = true; web.postDelayed({ ringTimeout() }, 60_000) }
             if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true) }
             else window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         }
@@ -277,8 +278,29 @@ class MainActivity : Activity() {
     }
 
     override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); web.saveState(o) }
-    override fun onStart() { super.onStart(); visible = true; NotifyService.cancelAll(this) }
-    override fun onStop() { super.onStop(); if (!pip) { visible = false; NotifyService.sync(this, null) } }       // a bubble / notification left behind is refreshed to the real thread
+    // Opening / closing the app never touches notifications (that re-posted them and upset bubbles): they change only when the
+    // conversation does, or when the user taps "Mark as read" on the notification.
+    override fun onStart() { super.onStart(); visible = true }
+    override fun onStop() { super.onStop(); if (!pip) visible = false }
+    @Volatile private var screenOffAt = 0L
+    private val screenOffReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: android.content.Context?, i: Intent?) {
+            // The phone locked while in a call: keep the app on top of the lock screen, show only the call and only newer messages.
+            if (inCall) {
+                screenOffAt = System.currentTimeMillis(); protectedMode = true
+                if (Build.VERSION.SDK_INT >= 27) setShowWhenLocked(true)
+            }
+        }
+    }
+    private fun ringTimeout() {
+        // Opened over the lock screen by a ring and nothing was chosen (declined elsewhere, missed, timed out): close instead of a black screen.
+        if (protectedMode && !inCall && locked()) closeProtected()
+    }
+    private fun closeProtected() {
+        protectedMode = false
+        if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(false); setTurnScreenOn(false) }
+        finishAndRemoveTask()
+    }
     override fun onResume() { super.onResume(); web.onResume(); web.resumeTimers() }
     // Never paused at all: a paused WebView freezes JavaScript timers and the page's live connections, which is what made the app drop
     // offline after a while in the background. (The foreground service + wake lock keep the process itself alive.)
@@ -289,7 +311,7 @@ class MainActivity : Activity() {
         override fun onAudioDevicesAdded(added: Array<out android.media.AudioDeviceInfo>?) = ping()
         override fun onAudioDevicesRemoved(removed: Array<out android.media.AudioDeviceInfo>?) = ping()
     }
-    override fun onDestroy() { try { (getSystemService(AUDIO_SERVICE) as AudioManager).unregisterAudioDeviceCallback(audioCb) } catch (_: Exception) {}; if (instance === this) instance = null; if (pipReceiverOn) try { unregisterReceiver(pipReceiver) } catch (_: Exception) {}
+    override fun onDestroy() { try { unregisterReceiver(screenOffReceiver) } catch (_: Exception) {}; try { (getSystemService(AUDIO_SERVICE) as AudioManager).unregisterAudioDeviceCallback(audioCb) } catch (_: Exception) {}; if (instance === this) instance = null; if (pipReceiverOn) try { unregisterReceiver(pipReceiver) } catch (_: Exception) {}
         // Closed while a file is still uploading: keep this page (and so the upload) running in the background instead of destroying it.
         if (NotifyService.uploadsFrom(uploadSource) > 0) { try { root.removeView(web) } catch (_: Exception) {}; keepHeadless(applicationContext, uploadSource, web) }
         else web.destroy()
@@ -533,15 +555,11 @@ class MainActivity : Activity() {
 
         /** Message protection: true while the phone is still locked after a call opened the app over the lock screen. */
         @JavascriptInterface fun isProtected(): Boolean {
-            if (protectedMode && !locked()) protectedMode = false
+            if (protectedMode && !locked() && System.currentTimeMillis() - screenOffAt > 5000) protectedMode = false
             return protectedMode
         }
         @JavascriptInterface fun requestUnlock() = runOnUiThread { this@MainActivity.requestUnlock() }
-        @JavascriptInterface fun endProtectedCall() = runOnUiThread {
-            protectedMode = false
-            if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(false); setTurnScreenOn(false) }
-            finishAndRemoveTask()
-        }
+        @JavascriptInterface fun endProtectedCall() = runOnUiThread { closeProtected() }
         /** The page's audio / video state for the media notification (title, playing, position and length in ms, video or audio). */
         @JavascriptInterface fun mediaState(title: String, playing: Boolean, posMs: Long, durMs: Long, video: Boolean) = runOnUiThread { MediaControls.update(this@MainActivity, title.take(80), playing, posMs.coerceAtLeast(0), durMs.coerceAtLeast(0), video) }
         @JavascriptInterface fun mediaClear() = runOnUiThread { MediaControls.clear(this@MainActivity) }
@@ -567,6 +585,8 @@ class MainActivity : Activity() {
                 protectedMode = true
                 if (Build.VERSION.SDK_INT >= 27) setShowWhenLocked(true)
             }
+            // The call ended while still locked: close the app (otherwise the screen stays on a black / empty page).
+            if (wasIn && !joined && protectedMode && locked()) closeProtected()
             NotifyService.setCall(this@MainActivity, joined)
             // This is called every time the call page is shown or hidden: the audio is only touched when the call really starts or ends
             // (it used to be pushed back to the speaker each time, undoing the output the user had chosen).

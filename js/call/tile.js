@@ -146,6 +146,7 @@ export class Tile {
     this.muteBtn.addEventListener("click", e => { e.stopPropagation(); this.userMuted = !this.userMuted; if (!this.userMuted && this.vol === 0) this.vol = 1; this._syncVolume(); });
     this.range.addEventListener("input", () => { this.vol = Number(this.range.value); this.userMuted = false; this._syncVolume(); });
     el.addEventListener("dblclick", e => { if (!e.target.closest("button,input")) this.toggleFullscreen(); });
+    this._fsHandler = () => this._fsChange(); el.ownerDocument.addEventListener("fullscreenchange", this._fsHandler); el.ownerDocument.addEventListener("webkitfullscreenchange", this._fsHandler);
 
     // Mouse: controls show while the pointer moves over the tile and fade (with the cursor) once it rests.
     let idleTimer = null, holding = false;
@@ -329,8 +330,22 @@ export class Tile {
     this._applyVolume();
   }
 
-  /** "Fullscreen" is an expand: this tile fills the call area (the controls stay visible and uncovered). */
-  toggleFullscreen() { this.onExpand && this.onExpand(this.key); }
+  /** Fullscreen: this tile fills the whole screen (the Android app hides the system bars too). Where the browser won't do that
+   *  (an old WebView, a blocked iframe) it falls back to expanding the tile inside the call area, the controls staying visible. */
+  toggleFullscreen() {
+    const d = this.el.ownerDocument, cur = d.fullscreenElement || d.webkitFullscreenElement;
+    if (cur === this.el) { (d.exitFullscreen || d.webkitExitFullscreen).call(d); return; }
+    const req = this.el.requestFullscreen || this.el.webkitRequestFullscreen;
+    if (!req) { this.onExpand && this.onExpand(this.key); return; }
+    let p; try { p = req.call(this.el); } catch (_) { p = Promise.reject(); }
+    Promise.resolve(p).catch(() => { this.onExpand && this.onExpand(this.key); });
+  }
+  _fsChange() {
+    const d = this.el.ownerDocument, on = (d.fullscreenElement || d.webkitFullscreenElement) === this.el;
+    this.el.classList.toggle("is-fullscreen", on);
+    if (on) this.setExpanded(true); else if (this._exp && this._fsWas) this.setExpanded(false);
+    this._fsWas = on;
+  }
   setExpanded(on) {
     if (this._exp === on) return; this._exp = on;
     this.fsBtn.innerHTML = icon(on ? "minimize" : "maximize", 16);
@@ -338,6 +353,7 @@ export class Tile {
   }
 
   destroy() {
+    try { this.el.ownerDocument.removeEventListener("fullscreenchange", this._fsHandler); this.el.ownerDocument.removeEventListener("webkitfullscreenchange", this._fsHandler); if (this.el.ownerDocument.fullscreenElement === this.el) this.el.ownerDocument.exitFullscreen(); } catch (_) { /* gone already */ }
     clearInterval(this._tick); clearInterval(this._fast); removeEventListener("storage", this._onStore);
     this.meter?.destroy();
     unregisterSink(this.video);
