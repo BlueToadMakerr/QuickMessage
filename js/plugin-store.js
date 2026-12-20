@@ -34,6 +34,10 @@ export const PERMISSIONS = {
   devinfo:  { label: "Read developer info and add cards to developer views", risk: "medium" },
   send:      { label: "Send messages in the open chat for you", risk: "high" },
   addMembers: { label: "Add people and bots to the open chat (asks you each time)", risk: "high" },
+  react:     { label: "React to messages in the open chat for you (others see it)", risk: "medium" },
+  watchReactions: { label: "Know when someone reacts to a message in the open chat", risk: "low" },
+  pins:      { label: "Pin and unpin messages in the open chat (asks you each time; everyone sees pins)", risk: "high" },
+  mute:      { label: "Mute or unmute the open chat for you (asks you each time)", risk: "medium" },
   clipboard: { label: "Copy text to the clipboard", risk: "medium" },
   clipboardRead: { label: "Read what is on your clipboard (asks you each time)", risk: "high" },
   attach:    { label: "Put files in the attachment tray of the open chat (you still press Send)", risk: "medium" },
@@ -56,8 +60,8 @@ export const PERMISSIONS = {
 /** Permissions in groups, in the order they are listed in reviews and in the editor. */
 export const PERM_GROUPS = [
   { id: "look", label: "Look & feel", hint: "Colours, buttons, windows, messages on screen", perms: ["style", "messageView", "panel", "buttons", "ui", "toast", "notify", "badge", "sound", "speech", "theme", "nav"] },
-  { id: "read", label: "Reading your chats", hint: "What the plugin can see", perms: ["me", "chat", "messages", "people", "watchChatList", "watchMessages", "watchEdits", "watchDeletes", "typing", "unread", "watchReads", "watchCalls", "calls", "devinfo"] },
-  { id: "write", label: "Writing & sending", hint: "Putting text in chats, editing or deleting your messages", perms: ["say", "markRead", "commands", "triggers", "keys", "menu", "send", "addMembers", "beforeSend", "editOwn", "deleteOwn"] },
+  { id: "read", label: "Reading your chats", hint: "What the plugin can see", perms: ["me", "chat", "messages", "people", "watchChatList", "watchMessages", "watchEdits", "watchDeletes", "watchReactions", "typing", "unread", "watchReads", "watchCalls", "calls", "devinfo"] },
+  { id: "write", label: "Writing & sending", hint: "Putting text in chats, editing or deleting your messages", perms: ["say", "markRead", "commands", "triggers", "keys", "menu", "send", "addMembers", "beforeSend", "editOwn", "deleteOwn", "react", "pins", "mute"] },
   { id: "device", label: "Your device & sharing", hint: "Clipboard, files, links, downloads", perms: ["clipboard", "clipboardRead", "share", "download", "files", "attach", "links", "location", "wakeLock"] },
   { id: "power", label: "Network & control", hint: "Contacting other websites, controlling the page", perms: ["network", "page"] },
   { id: "danger", label: "Danger zone", hint: "Full access", perms: ["unsandboxed"] }
@@ -161,6 +165,10 @@ export const PERM_INFO = {
   triggers: "Can add pop-up lists for special characters in the message box (like / @ #). You pick an entry and its text goes into the box; it sees what you typed after the character.",
   messageView: "Can change how messages LOOK on your screen (replace words, add text, hide or blur messages). The saved messages never change, and it cannot read them out.",
   editOwn: "Can edit the text of YOUR OWN messages in the open chat, for everyone in the chat, without asking each time.",
+  react: "Can add or remove YOUR reaction on messages in the open chat. Everyone in the chat sees it, and it can read who reacted with what.",
+  watchReactions: "Gets told when someone reacts to a message in the open chat (who, which message, which emoji).",
+  pins: "Can pin or unpin messages in the open chat, and list the pinned ones. Pins are shared with everyone in the chat, so you are asked to confirm every time.",
+  mute: "Can mute the open chat for YOU (messages, calls or both) for a time it chooses, or turn your mute off. You are asked to confirm every time.",
   deleteOwn: "Can delete YOUR OWN messages in the open chat for everyone. You are asked to confirm every time.",
   say: "Can drop messages into the open chat that only you see, always labelled with the plugin's name. Nothing is sent to anyone, and they disappear when you reload.",
   beforeSend: "Every message you send is shown to the plugin first, and it can rewrite it or cancel it. It can read everything you type to send (but not what you receive).",

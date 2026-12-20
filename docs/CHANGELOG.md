@@ -2,6 +2,13 @@
 
 Newest first. Older rounds (1–43) are kept below exactly as they were written.
 
+## Build 1213 — reactions, more plugin permissions, texting plan
+
+- **Message reactions** (web, Android and iPhone apps): open a message's menu and tap an emoji (👍 ❤️ 😂 😮 😢 🙏). Reactions show under the message with a count; tap one to add yours or take it back, and hover (or long-press) to see who reacted. One reaction per person per message. In encrypted chats the emoji itself is stored readable by the chat's members, not scrambled. New database rule `reactions`: **publish the updated `database.rules.json`**.
+- **New plugin permissions:** `react` (`qm.messages.react`, `qm.messages.reactions`), `watchReactions` (event `message-reacted`), `pins` (`qm.messages.pin`, `qm.messages.pinned`, confirmed each time) and `mute` (`qm.chat.mute`, confirmed each time). Documented in the plugin docs (1.91.0).
+- **Texting and calls through your phone number:** written up as a plan in `docs/SMS-PLAN.md`: what Android allows (SMS and MMS yes; RCS has no public API; iPhone can't do it), how sending from another device through the phone with an "offline" indicator would work, and the build order. Nothing of it is built yet.
+- Tested: reaction menu, chip, count and removal in a browser against the test server. The database rule itself and the Android / iPhone apps are not tested.
+
 ## Build 1212 — calls alongside other apps' calls
 
 - **Joining a call while another app is in a call:** no more "Cannot place a call as there is an unholdable call" message. When another app's call is already running, ours joins without a system call entry (Android refuses one in that case).

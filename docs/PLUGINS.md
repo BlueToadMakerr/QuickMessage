@@ -81,6 +81,7 @@ Risk is what the review shows. **Since** is the site version that added it.
 | `devinfo` | medium | `qm.dev.*`: read developer info and add cards to the developer views; event `dev-view` | 1.46.0 |
 | `watchEdits` | medium | event `message-edited` (open chat). Old and new text only with `messages` too | 1.85.0 |
 | `watchDeletes` | medium | event `message-deleted` (open chat). The text only with `messages` too | 1.85.0 |
+| `watchReactions` | low | event `message-reacted` (open chat) | 1.91.0 |
 | `people` | medium | `qm.people.list()`: names of the people in the open chat | 1.87.2 |
 | `watchChatList` | low | events `chat-added`, `chat-removed`: your chat list gained or lost a chat | 1.87.2 |
 | `watchMessages` | medium | event `chat-message`: a new message in **any** of your chats (no extra database reads). Text only with `messages` too | 1.86.0 |
@@ -101,6 +102,9 @@ Risk is what the review shows. **Since** is the site version that added it.
 | `addMembers` | high | `qm.chat.addUser(friendCodeOrEmail)`, `qm.chat.addBot(botIdOrCode)`, `qm.chat.myBots()`: ask to add a person or a bot to the open chat. You are asked to confirm every add, naming the plugin | 1.88.0 |
 | `editOwn` | high | `qm.messages.edit(key, text)` on your own messages | 1.82.0 |
 | `deleteOwn` | high | `qm.messages.delete(key)` on your own messages (you confirm each time) | 1.82.0 |
+| `react` | medium | `qm.messages.react(key, emoji)`: your reaction on a message (empty emoji removes it); with `messages` also `qm.messages.reactions(key)` | 1.91.0 |
+| `pins` | high | `qm.messages.pin(key, on)`, `qm.messages.pinned()`: pins are shared, you confirm each pin | 1.91.0 |
+| `mute` | medium | `qm.chat.mute(minutes, what?)`: mutes the open chat for you (0 = unmute), you confirm each time | 1.91.0 |
 | `markRead` | medium | `qm.chats.markRead(chatId)`, `qm.chats.markAllRead()`: mark chats as read (the other people see you read them) | 1.87.2 |
 | `say` | medium | `qm.messages.say(text)`: a message from the plugin that only **you** see (never sent or saved) | 1.84.0 |
 | `beforeSend` | high | `qm.beforeSend(fn)`: your message passes through the plugin before it is sent (rewrite or cancel) | 1.84.0 |
@@ -203,6 +207,10 @@ Every method that talks to the site returns a Promise. **Needs** names the permi
 | `qm.messages.reply(key, text)` | `send` | 1.48.0 | Replies to a message. |
 | `qm.messages.edit(key, text)` | `editOwn` | 1.82.0 | Edits one of your own text messages in the open chat, for everyone, without asking. |
 | `qm.messages.delete(key)` | `deleteOwn` | 1.82.0 | Deletes one of your own messages for everyone. The person confirms each time (rejects if declined). |
+| `qm.messages.react(key, emoji)` | `react` | 1.91.0 | Sets your reaction (one emoji, up to 16 characters); an empty string removes it. |
+| `qm.messages.reactions(key)` | `react` + `messages` | 1.91.0 | `[{uid, emoji}]` for a message on screen. |
+| `qm.messages.pin(key, on)` / `qm.messages.pinned()` | `pins` | 1.91.0 | Pin (`on` true or omitted) or unpin; the person confirms each time. `pinned()` lists the pinned message keys. |
+| `qm.chat.mute(minutes, what?)` | `mute` | 1.91.0 | Mutes the open chat for the person (`what`: `"m"` messages, `"c"` calls, default both); `0` turns the mute off. Confirmed each time. |
 | `qm.messages.say(text)` | `say` | 1.84.0 | Adds a local-only message (marked as coming from the plugin) to the open chat. Never sent or saved. |
 | `qm.beforeSend(async (text, {chatId}) => …)` | `beforeSend` | 1.84.0 | Runs every time you send a **text** message. Return a string to send that instead, `null` (or `false`) to cancel, or nothing to send it unchanged. If the plugin takes longer than 1 second or throws, the message is sent as typed. Several plugins run one after another. Slash commands and `qm.chat.send` are not passed through it. |
 
@@ -293,6 +301,7 @@ Handlers get one object. Errors in a handler are caught and written to the log.
 | `chat-added` / `chat-removed` | `watchChatList` | 1.87.2 | `{chatId, title}` when a chat joins or leaves your list (not for the chats loaded at start). |
 | `message-edited` | `watchEdits` | 1.85.0 | `{chatId, key, fromMe, type, time, editedAt, text, oldText}` for the open chat. `text` / `oldText` are `null` without `messages`. |
 | `message-deleted` | `watchDeletes` | 1.85.0 | `{chatId, key, fromMe, type, time, text}`; only messages already shown. `text` is the last text seen, only with `messages`. |
+| `message-reacted` | `watchReactions` | 1.91.0 | `{chatId, key, fromMe, type, time, emoji, by}`: fired when someone reacts (`by` is who, `emoji` what; `fromMe` is whether the message is yours); read the full set with `qm.messages.reactions(key)`. |
 | `chat-message` | `watchMessages` | 1.86.0 | `{chatId, title, key, fromMe, fromName, type, time, text}` for a new message in any chat (not the history at start). `text` is `null` without `messages`. |
 | `typing` | `typing` | 1.86.0 | `{chatId, title, typing, count, names}` whenever who is typing in a chat changes (`typing: false` when nobody). |
 | `unread-change` | `unread` | 1.86.0 | `{chatId, title, unread, total}` (`total` = unread chats now). |
@@ -478,6 +487,7 @@ The API number stays **1**: every addition so far is optional, so a plugin only 
 | 1.86.0 | `watchMessages`, `typing`, `unread`, `watchReads`, `watchCalls`; events `chat-message`, `typing`, `unread-change`, `message-read`, `incoming-call`; `qm.chats.unread()`. |
 | 1.87.2 | `theme`, `nav`, `people`, `watchChatList`, `markRead`; `qm.theme`, `qm.nav`, `qm.people`, `qm.chats.markRead / markAllRead`; events `chat-added`, `chat-removed`. |
 | 1.90.0 | `clipboardRead`, `attach`, `location`, `wakeLock`; `qm.clipboard.read`, `qm.chat.attach`, `qm.location.get`, `qm.screen.keepAwake`; `qm.files.pick({multiple})`. |
+| 1.91.0 | `react`, `watchReactions`, `pins`, `mute`; `qm.messages.react / reactions / pin / pinned`, `qm.chat.mute`; event `message-reacted`. |
 | 1.88.0 | `addMembers`; `qm.chat.addUser`, `qm.chat.addBot`, `qm.chat.myBots`. |
 
 *Keeping this current:* when you add a permission, call or event, add it to the tables above with its **Since** version and a line in section 13, then run `python3 tools/build-docs.py`.

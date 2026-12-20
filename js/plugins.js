@@ -36,7 +36,7 @@ const qm={ version:SITE, apiVersion:API,
   toast:(t,k)=>call("toast",[t,k]), me:()=>call("me"), log:(...a)=>call("log",a.map(x=>typeof x==="string"?x:JSON.stringify(x))),
   style:{set:css=>call("style.set",[css]),clear:()=>call("style.clear")},
   storage:{get:k=>call("storage.get",[k]),set:(k,v)=>call("storage.set",[k,v]),remove:k=>call("storage.remove",[k]),all:()=>call("storage.all")},
-  chat:{current:()=>call("chat.current"),insertText:t=>call("chat.insertText",[t]),open:id=>call("chat.open",[id])},
+  chat:{mute:(m,w)=>call("chat.mute",[m,w]),current:()=>call("chat.current"),insertText:t=>call("chat.insertText",[t]),open:id=>call("chat.open",[id])},
   panel:{set:o=>call("panel.set",[o]),hide:()=>call("panel.hide")},
   page:{query:(s,o)=>call("page.query",[s,o]),click:(s,o)=>call("page.click",[s,o]),type:(s,t,o)=>call("page.type",[s,t,o]),scroll:o=>call("page.scroll",[o]),
     scrollUntil:o=>call("page.scrollUntil",[o]),cancel:()=>call("page.cancel"),highlight:(s,o)=>call("page.highlight",[s,o]),url:o=>call("page.url",[o])},
@@ -63,7 +63,7 @@ Object.assign(qm,{
   bus:{emit:(t,d)=>call("bus.emit",[t,d]),on:(t,fn)=>qm.on("bus",e=>{if(e&&e.topic===t)fn(e.data,e.from);})},
   app:{info:()=>call("app.info")},
   plugins:{list:()=>call("plugins.list")},
-  messages:{list:o=>call("messages.list",[o]),find:o=>call("messages.find",[o]),get:k=>call("messages.get",[k]),jump:k=>call("messages.jump",[k]),reply:(k,t)=>call("messages.reply",[k,t]),edit:(k,t)=>call("messages.edit",[k,t]),say:(t,o)=>call("messages.say",[t,o]),delete:k=>call("messages.delete",[k])},
+  messages:{list:o=>call("messages.list",[o]),find:o=>call("messages.find",[o]),get:k=>call("messages.get",[k]),jump:k=>call("messages.jump",[k]),reply:(k,t)=>call("messages.reply",[k,t]),edit:(k,t)=>call("messages.edit",[k,t]),say:(t,o)=>call("messages.say",[t,o]),react:(k,e)=>call("messages.react",[k,e]),reactions:k=>call("messages.reactions",[k]),pin:(k,on)=>call("messages.pin",[k,on]),pinned:()=>call("messages.pinned"),delete:k=>call("messages.delete",[k])},
   clipboard:{write:t=>call("clipboard.write",[t]),read:()=>call("clipboard.read")},
   location:{get:o=>call("location.get",[o])}, screen:{keepAwake:on=>call("screen.keepAwake",[on])},
   notify:(t,b)=>call("notify",[t,b]), vibrate:p=>call("vibrate",[p]),
@@ -740,6 +740,21 @@ const api = {
     const ok = await confirmDialog({ title: "Delete message?", message: `The plugin “${run.plugin.name}” wants to delete one of your messages for everyone in the chat.`, okText: "Delete", danger: true });
     if (!ok) throw new Error("You chose not to delete it."); return w.__qmDeleteOwn(String(k));
   },
+  // reactions, pins, mute (permissions "react", "pins", "mute")
+  "messages.react": async (run, [k, e]) => { need(run, "react"); const w = msgWin(); if (!w || !w.__qmReact) throw new Error("No chat is open."); return w.__qmReact(String(k), e); },
+  "messages.reactions": (run, [k]) => { need(run, "react"); need(run, "messages"); const w = msgWin(); if (!w || !w.__qmReactions) throw new Error("No chat is open."); return w.__qmReactions(String(k)); },
+  "messages.pinned": run => { need(run, "pins"); const w = msgWin(); if (!w || !w.__qmPinned) throw new Error("No chat is open."); return w.__qmPinned(); },
+  "messages.pin": async (run, [k, on]) => {
+    need(run, "pins"); const w = msgWin(); if (!w || !w.__qmPin) throw new Error("No chat is open.");
+    const ok = await confirmDialog({ title: on === false ? "Unpin message?" : "Pin message?", message: `The plugin “${run.plugin.name}” wants to ${on === false ? "unpin" : "pin"} a message for everyone in the chat.`, okText: on === false ? "Unpin" : "Pin" });
+    if (!ok) throw new Error("You chose not to."); return w.__qmPin(String(k), on !== false);
+  },
+  "chat.mute": async (run, [minutes, what]) => {
+    need(run, "mute"); const w = msgWin(); if (!w || !w.__qmMuteFor) throw new Error("No chat is open.");
+    const m = Math.max(0, +minutes || 0);
+    const ok = await confirmDialog({ title: m ? "Mute this chat?" : "Turn the mute off?", message: `The plugin “${run.plugin.name}” wants to ${m ? "mute this chat for you" + (m >= 60 ? ` for about ${Math.round(m / 60)} hour(s)` : ` for ${m} minute(s)`) : "turn your mute off for this chat"}.`, okText: "Yes" });
+    if (!ok) throw new Error("You chose not to."); return w.__qmMuteFor(m, what);
+  },
   // extra choices in the message menu (permission "menu")
   "menu.add": (run, [o]) => {
     need(run, "menu"); o = o || {}; const id = String(o.id || "").slice(0, 40); if (!id) throw new Error("A menu item needs an id.");
@@ -784,7 +799,7 @@ const api = {
 };
 
 function send(run, event, data) { try { run.frame.contentWindow.postMessage({ qm: 1, event, data }, "*"); } catch (_) { /* frame gone */ } }
-const PERM_OF = { message: "messages", "chat-open": "chat", "chat-close": "chat", button: "buttons", "call-state": "calls", "dev-view": "devinfo", "page-load": "page", key: "keys", command: "commands", "banner-button": "panel", "ui-action": "ui", "ui-close": "ui", "menu-click": "menu", "trigger-query": "triggers", "trigger-pick": "triggers", "before-send": "beforeSend", "message-edited": "watchEdits", "message-deleted": "watchDeletes", "chat-message": "watchMessages", typing: "typing", "unread-change": "unread", "message-read": "watchReads", "incoming-call": "watchCalls", "chat-added": "watchChatList", "chat-removed": "watchChatList" };
+const PERM_OF = { message: "messages", "chat-open": "chat", "chat-close": "chat", button: "buttons", "call-state": "calls", "dev-view": "devinfo", "page-load": "page", key: "keys", command: "commands", "banner-button": "panel", "ui-action": "ui", "ui-close": "ui", "menu-click": "menu", "trigger-query": "triggers", "trigger-pick": "triggers", "before-send": "beforeSend", "message-edited": "watchEdits", "message-deleted": "watchDeletes", "message-reacted": "watchReactions", "chat-message": "watchMessages", typing: "typing", "unread-change": "unread", "message-read": "watchReads", "incoming-call": "watchCalls", "chat-added": "watchChatList", "chat-removed": "watchChatList" };
 const wants = (run, event) => !PERM_OF[event] || run.plugin.permissions.includes(PERM_OF[event]);
 
 addEventListener("message", async e => {

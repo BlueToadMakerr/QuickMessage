@@ -223,6 +223,12 @@ qm.on('chat-open', () =&gt; qm.toast('You opened a chat'));
 <td>1.85.0</td>
 </tr>
 <tr>
+<td><code>watchReactions</code></td>
+<td>low</td>
+<td>event <code>message-reacted</code> (open chat)</td>
+<td>1.91.0</td>
+</tr>
+<tr>
 <td><code>people</code></td>
 <td>medium</td>
 <td><code>qm.people.list()</code>: names of the people in the open chat</td>
@@ -324,6 +330,24 @@ qm.on('chat-open', () =&gt; qm.toast('You opened a chat'));
 <td>high</td>
 <td><code>qm.messages.delete(key)</code> on your own messages (you confirm each time)</td>
 <td>1.82.0</td>
+</tr>
+<tr>
+<td><code>react</code></td>
+<td>medium</td>
+<td><code>qm.messages.react(key, emoji)</code>: your reaction on a message (empty emoji removes it); with <code>messages</code> also <code>qm.messages.reactions(key)</code></td>
+<td>1.91.0</td>
+</tr>
+<tr>
+<td><code>pins</code></td>
+<td>high</td>
+<td><code>qm.messages.pin(key, on)</code>, <code>qm.messages.pinned()</code>: pins are shared, you confirm each pin</td>
+<td>1.91.0</td>
+</tr>
+<tr>
+<td><code>mute</code></td>
+<td>medium</td>
+<td><code>qm.chat.mute(minutes, what?)</code>: mutes the open chat for you (0 = unmute), you confirm each time</td>
+<td>1.91.0</td>
 </tr>
 <tr>
 <td><code>markRead</code></td>
@@ -788,6 +812,30 @@ qm.on('chat-open', () =&gt; qm.toast('You opened a chat'));
 <td>Deletes one of your own messages for everyone. The person confirms each time (rejects if declined).</td>
 </tr>
 <tr>
+<td><code>qm.messages.react(key, emoji)</code></td>
+<td><code>react</code></td>
+<td>1.91.0</td>
+<td>Sets your reaction (one emoji, up to 16 characters); an empty string removes it.</td>
+</tr>
+<tr>
+<td><code>qm.messages.reactions(key)</code></td>
+<td><code>react</code> + <code>messages</code></td>
+<td>1.91.0</td>
+<td><code>[{uid, emoji}]</code> for a message on screen.</td>
+</tr>
+<tr>
+<td><code>qm.messages.pin(key, on)</code> / <code>qm.messages.pinned()</code></td>
+<td><code>pins</code></td>
+<td>1.91.0</td>
+<td>Pin (<code>on</code> true or omitted) or unpin; the person confirms each time. <code>pinned()</code> lists the pinned message keys.</td>
+</tr>
+<tr>
+<td><code>qm.chat.mute(minutes, what?)</code></td>
+<td><code>mute</code></td>
+<td>1.91.0</td>
+<td>Mutes the open chat for the person (<code>what</code>: <code>"m"</code> messages, <code>"c"</code> calls, default both); <code>0</code> turns the mute off. Confirmed each time.</td>
+</tr>
+<tr>
 <td><code>qm.messages.say(text)</code></td>
 <td><code>say</code></td>
 <td>1.84.0</td>
@@ -1195,6 +1243,12 @@ qm.on('chat-open', () =&gt; qm.toast('You opened a chat'));
 <td><code>{chatId, key, fromMe, type, time, text}</code>; only messages already shown. <code>text</code> is the last text seen, only with <code>messages</code>.</td>
 </tr>
 <tr>
+<td><code>message-reacted</code></td>
+<td><code>watchReactions</code></td>
+<td>1.91.0</td>
+<td><code>{chatId, key, fromMe, type, time, emoji, by}</code>: fired when someone reacts (<code>by</code> is who, <code>emoji</code> what; <code>fromMe</code> is whether the message is yours); read the full set with <code>qm.messages.reactions(key)</code>.</td>
+</tr>
+<tr>
 <td><code>chat-message</code></td>
 <td><code>watchMessages</code></td>
 <td>1.86.0</td>
@@ -1429,6 +1483,10 @@ qm.toast(j.setup + ' ' + j.punchline);
 <tr>
 <td>1.90.0</td>
 <td><code>clipboardRead</code>, <code>attach</code>, <code>location</code>, <code>wakeLock</code>; <code>qm.clipboard.read</code>, <code>qm.chat.attach</code>, <code>qm.location.get</code>, <code>qm.screen.keepAwake</code>; <code>qm.files.pick({multiple})</code>.</td>
+</tr>
+<tr>
+<td>1.91.0</td>
+<td><code>react</code>, <code>watchReactions</code>, <code>pins</code>, <code>mute</code>; <code>qm.messages.react / reactions / pin / pinned</code>, <code>qm.chat.mute</code>; event <code>message-reacted</code>.</td>
 </tr>
 <tr>
 <td>1.88.0</td>

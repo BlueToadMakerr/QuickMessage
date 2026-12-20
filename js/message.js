@@ -357,8 +357,43 @@ function decorateMsg(bubble, msg) {
   const ids = msg.mentions && typeof msg.mentions === "object" ? Object.keys(msg.mentions) : [];
   if (ids.some(u => u !== me && !peekProfile(u))) Promise.all(ids.map(u => getProfile(u).catch(() => null))).then(() => { if (bubble.isConnected) decorate(bubble, mentionPeople(msg), me); });
 }
+// ---------- reactions ----------
+// privateChats/{chat}/reactions/{messageKey}/{uid} = one emoji per person per message (tap the same one again to take it back).
+const QUICK_REACTS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
+let reactionsMap = {}, reactsReady = false;
+function reactsOf(key) { const o = reactionsMap[key]; return o && typeof o === "object" ? o : {}; }
+function paintReacts(key) {
+  const el = document.getElementById("msg-" + key);
+  const box = el && el.querySelector(".reacts");
+  if (!box) return;
+  const by = new Map();
+  for (const [u, e] of Object.entries(reactsOf(key))) { if (typeof e !== "string" || !e) continue; (by.get(e) || by.set(e, []).get(e)).push(u); }
+  box.replaceChildren();
+  box.hidden = !by.size;
+  for (const [e, users] of by) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "react" + (users.includes(me) ? " mine" : "");
+    b.textContent = users.length > 1 ? `${e} ${users.length}` : e;
+    b.title = users.map(u => u === me ? "You" : (profileName(u) || "Someone")).join(", ");
+    b.addEventListener("click", () => toggleReact(key, e));
+    box.append(b);
+  }
+}
+const profileName = u => { try { return (peekProfile(u) || {}).displayName || ""; } catch (_) { return ""; } };
+async function toggleReact(key, emoji) {
+  if (!me || !msgData.get(key)) return;
+  const mine = reactsOf(key)[me];
+  const r = ref(db, `${chatPath}/reactions/${key}/${me}`);
+  try {
+    if (mine === emoji) await remove(r); else await set(r, emoji);
+    track("message_action", { action: "react" });
+  } catch (_) { toast("Couldn't react just now."); }
+}
+function reactionsFor(key) { return Object.entries(reactsOf(key)).filter(([, e]) => typeof e === "string").map(([uid, emoji]) => ({ uid, emoji })); }
+
 function fillMessage(el, key, msg) {
   fillMessageBase(el, key, msg);
+  try { paintReacts(key); } catch (_) { /* ignore */ }
   try { applyViews(el, key, msg); } catch (_) { /* a plugin must never break a message */ }
 }
 function fillMessageBase(el, key, msg) {
@@ -483,7 +518,9 @@ function buildMessage(key, msg) {
   foot.className = "msg-foot";
   foot.innerHTML = `<span class="time"></span><span class="edited hidden">· edited</span><span class="readBy"></span>`;
 
-  col.append(row, foot);
+  const reacts = document.createElement("div");
+  reacts.className = "reacts"; reacts.hidden = true;
+  col.append(row, reacts, foot);
   el.append(col);
   fillMessage(el, key, msg);
   sizeWatch.observe(el);
@@ -1438,6 +1475,19 @@ function showMenu(key, btn) {
     b.addEventListener("click", () => { closeMenu(); fn(); });
     menuEl.append(b);
   };
+  if (!msg._locked && msg.type !== "event") {
+    const row = document.createElement("div");
+    row.className = "react-pick";
+    const mineNow = reactsOf(key)[me];
+    for (const e of QUICK_REACTS) {
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = e; b.setAttribute("aria-label", "React " + e);
+      if (mineNow === e) b.classList.add("on");
+      b.addEventListener("click", () => { closeMenu(); toggleReact(key, e); });
+      row.append(b);
+    }
+    menuEl.append(row);
+  }
   add("Info", "info", () => showInfo(key, msg));
   if (!msg._locked) add("Reply", "send", () => { track("message_action", { action: "reply" }); setReply(key); });
   if (isText(msg)) {
@@ -1543,6 +1593,27 @@ window.__qmEditOwn = async (key, text) => {
 };
 window.__qmOwnMessage = key => { const m = msgData.get(String(key)); return !!(m && m.fromUid === me); };
 
+// Plugin hooks (permissions "react", "pins", "mute"): the plugin host asks the person first where a change reaches other people.
+window.__qmReact = async (key, emoji) => {
+  key = String(key); if (!msgData.get(key)) throw new Error("That message is not on screen.");
+  const e = String(emoji ?? "").trim();
+  if (!e) { if (reactsOf(key)[me]) await remove(ref(db, `${chatPath}/reactions/${key}/${me}`)); return true; }
+  if (e.length > 16) throw new Error("A reaction is one emoji.");
+  await set(ref(db, `${chatPath}/reactions/${key}/${me}`), e); return true;
+};
+window.__qmReactions = key => reactionsFor(String(key));
+window.__qmPin = async (key, on) => {
+  key = String(key); if (!msgData.get(key)) throw new Error("That message is not on screen.");
+  if (on === !!pinsMap[key]) return true; await togglePin(key); return true;
+};
+window.__qmPinned = () => Object.keys(pinsMap);
+window.__qmMuteFor = async (minutes, what) => {
+  const w = what === "m" || what === "c" ? what : "mc", mins = Math.max(0, Math.min(+minutes || 0, 60 * 24 * 365));
+  if (!mins) { await set(muteRef(), null); return true; }
+  const until = Date.now() + mins * 60000, next = { ...myMute };
+  if (w !== "c") next.m = until; if (w !== "m") next.c = until;
+  await set(muteRef(), next); return true;
+};
 window.__qmDeleteOwn = async key => {                   // the plugin host has already asked you to confirm
   const msg = msgData.get(String(key));
   if (!msg || msg.fromUid !== me) throw new Error("That is not one of your messages.");
@@ -2366,6 +2437,14 @@ onAuthStateChanged(auth, async user => {
     const d = snap.val() || {};
     customPhoto = d.photo || ""; customName = d.name || ""; chatEncrypted = d.encrypted === true;
     updateHeader(); paintEnc();
+  }, () => {});
+
+  onValue(ref(db, `${chatPath}/reactions`), snap => {
+    const before = reactionsMap; reactionsMap = snap.val() || {};
+    if (reactsReady) for (const [k, o] of Object.entries(reactionsMap)) { const m = msgData.get(k); if (m) for (const [u, e] of Object.entries(o || {})) if (typeof e === "string" && (before[k] || {})[u] !== e) pluginEvent("message-reacted", k, m, { emoji: e, by: u }); }
+    reactsReady = true;
+    Promise.all(Object.values(reactionsMap).flatMap(o => Object.keys(o || {})).map(u => getProfile(u).catch(() => null))).then(() => { for (const k of Object.keys(reactionsMap)) paintReacts(k); });
+    for (const k of new Set([...Object.keys(before), ...Object.keys(reactionsMap)])) if (JSON.stringify(before[k]) !== JSON.stringify(reactionsMap[k])) paintReacts(k);
   }, () => {});
 
   onValue(ref(db, `${chatPath}/messageRead`), snap => {
