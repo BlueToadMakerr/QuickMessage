@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="system">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Texts · QuickMessage</title>
+  <meta name="theme-color" content="#4f46e5">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="js/themeboot.js"></script>
+</head>
+<body class="sms-body">
+<div class="shell sms">
+  <header class="topbar">
+    <a href="index.html" class="icon-btn" aria-label="Back to chats" data-icon="back"></a>
+    <h1 class="brand">Texts</h1>
+    <div class="topbar-actions"><button class="btn small" id="newBtn" type="button" hidden>New</button><button class="btn small" id="setBtn" type="button">Settings</button></div>
+  </header>
+  <main class="sms-main">
+    <section class="card" id="setup" hidden></section>
+    <div class="sms-cols" id="cols" hidden>
+      <aside class="sms-list" id="tlist" aria-label="Conversations"></aside>
+      <section class="sms-conv" id="conv" hidden>
+        <div class="sms-head">
+          <button class="icon-btn" id="convBack" type="button" aria-label="Back to conversations" data-icon="back"></button>
+          <div class="sms-title"><b id="convTitle"></b><small id="convSub"></small></div>
+        </div>
+        <div class="sms-msgs" id="msgs" aria-live="polite"></div>
+        <div class="sms-tray" id="tray" hidden></div>
+        <form class="sms-composer" id="composer">
+          <button type="button" class="icon-btn" id="attachBtn" aria-label="Attach a picture or video">＋</button>
+          <input type="file" id="fileIn" accept="image/*,video/*,audio/*" multiple hidden>
+          <textarea id="txt" rows="1" placeholder="Text message" maxlength="1600"></textarea>
+          <button type="submit" class="btn primary" id="sendBtn">Send</button>
+        </form>
+      </section>
+      <div class="sms-empty muted" id="pick">Pick a conversation.</div>
+    </div>
+  </main>
+</div>
+<script type="module" src="js/sms.js"></script>
+</body>
+</html>

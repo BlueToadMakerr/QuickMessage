@@ -570,6 +570,7 @@ $("deleteBtn").onclick = async () => {
       remove(ref(db, `chatList/${uid}`)),
       remove(ref(db, `FCM/${uid}`)),
       remove(ref(db, `userKeys/${uid}`)),
+      remove(ref(db, `vaults/${uid}`)), remove(ref(db, `sms/${uid}`)),
       remove(ref(db, `accsettings/${uid}`))
     ]);
     await deleteUser(user);

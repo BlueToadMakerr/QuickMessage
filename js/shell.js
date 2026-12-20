@@ -16,6 +16,8 @@ import { watchSavedCopy, copyStatus, setSafeMode } from "./sitecopy.js";
 import { fullRefresh, warmAppCache } from "./refresh.js";
 warmAppCache();
 import "./viewer.js";
+// Android phone with text syncing turned on: keep the account copy current (and answer "send from my other device") from any screen.
+if (window.QMSms) setTimeout(() => import("./sms-sync.js").then(m => m.autoStart()).catch(() => {}), 4000);
 import "./pip.js";                    // built-in floating video / call / audio players (window.__qmPip)                 // registers window.__qmOpenImage: images from every frame open full-screen here
 
 const $ = id => document.getElementById(id);

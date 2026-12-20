@@ -2,6 +2,15 @@
 
 Newest first. Older rounds (1–43) are kept below exactly as they were written.
 
+## Build 1214 — text messages (SMS / MMS), encrypted sync, reactions
+
+- **Texts on Android:** QuickMessage can now be your phone's messaging app: send and receive SMS and picture / group messages (MMS), with notifications, contact names (if allowed), a SIM picker and "text this number" from other apps. Open it from Account → Texts. Android asks you to allow the permissions and to choose QuickMessage as the messaging app; you can switch back at any time.
+- **Emoji reactions in texts, iPhone compatible:** iPhone tapbacks and emoji reactions that arrive as texts (“Loved “…””, “Reacted 😀 to “…””) are shown on the message they belong to instead of as stray texts. Reactions you pick are sent in the same wording, so an iPhone shows a real tapback.
+- **Encrypted sync, only if you turn it on:** nothing is copied from the phone until you type “sync” in the consent box. Copies are encrypted on the phone with a key only your devices can open (needs your recovery code on a new device); the database never holds numbers, names or words.
+- **Send from another device through your phone:** a second switch ("Allow other devices to send"). A request is encrypted, the phone sends it and clears it; your other devices show "Your phone is offline: texts will send when it is back" when it isn't reachable.
+- **Publish the updated `database.rules.json`** (new `vaults` and `sms`); the private server has the same rules built in.
+- Tested in a browser with a stand-in for the phone: list, reactions, sending, consent box, encrypted copy (no readable text or numbers in the database), reading and sending from a second device through the "phone". **Not tested on a real phone:** the Kotlin (SMS/MMS receiving, sending, MMS format, permissions) has never been built or run. RCS and calls are not included (see `docs/SMS-PLAN.md`).
+
 ## Build 1213 — reactions, more plugin permissions, texting plan
 
 - **Message reactions** (web, Android and iPhone apps): open a message's menu and tap an emoji (👍 ❤️ 😂 😮 😢 🙏). Reactions show under the message with a count; tap one to add yours or take it back, and hover (or long-press) to see who reacted. One reaction per person per message. In encrypted chats the emoji itself is stored readable by the chat's members, not scrambled. New database rule `reactions`: **publish the updated `database.rules.json`**.

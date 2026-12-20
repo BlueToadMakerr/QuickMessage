@@ -166,6 +166,36 @@
 
     // ---------------------------------------------------------------- end-to-end encryption keys (see js/crypto.js)
     // pub: the public key others wrap chat keys with. backup: the private key, encrypted with the user's recovery code (unreadable here).
+    // ---------------------------------------------------------------- personal vault: keys for the user's own data (only the owner can read or write them)
+    "vaults": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        "$name": { ".validate": "newData.hasChildren(['iv', 'ct']) && newData.child('ct').val().length <= 400" }
+      }
+    },
+
+    // ---------------------------------------------------------------- synced text messages (SMS / MMS), only after the user turns sync on (docs/SMS-PLAN.md)
+    // Everything with a person's words, number or name is an encrypted blob ("d", made in the app with the vault key); the database only
+    // sees times, sizes and random ids. Only the owner can read or write, and only with a verified email.
+    "sms": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid && auth.token.email_verified === true",
+        "optIn":  { ".validate": "newData.hasChildren(['ts'])" },
+        "$nid": {
+          "num":      { ".validate": "newData.isString() && newData.val().length <= 600" },
+          "allowSend": { ".validate": "newData.isBoolean()" },
+          "gw":       { ".validate": "newData.hasChildren(['seen'])", "seen": { ".validate": "newData.isNumber()" }, "online": { ".validate": "newData.isBoolean()" }, "perms": { ".validate": "newData.isBoolean()" } },
+          "threads":  { ".indexOn": ["t"], "$t": { ".validate": "newData.hasChildren(['t', 'd']) && newData.child('d').isString() && newData.child('d').val().length <= 4000" } },
+          "msgs":     { "$t": { ".indexOn": ["t"], "$m": { ".validate": "newData.hasChildren(['t', 'd']) && newData.child('d').isString() && newData.child('d').val().length <= 60000" } } },
+          "media":    { "$k": { ".validate": "newData.isString() && newData.val().length <= 9000000" } },
+          "outbox":   { "$o": { ".validate": "newData.hasChildren(['t', 'd']) && newData.child('d').isString() && newData.child('d').val().length <= 2000000" } },
+          "acks":     { "$o": { ".validate": "newData.hasChildren(['t'])" } }
+        }
+      }
+    },
+
     "userKeys": {
       "$uid": {
         ".read": "auth != null",

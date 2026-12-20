@@ -1,6 +1,6 @@
 # Phone texting (SMS / MMS / RCS) and calls: the plan
 
-Not built yet. This records what is possible, what is not, and the order to build it in.
+**Status (build 1214): steps 1 to 4 are built** (SMS and MMS on the phone, encrypted sync, sending from other devices, emoji reactions). Calls (step 5) and RCS are not. The Android parts are untested on a real phone. This records what is possible, what is not, and how it works.
 
 ## What Android allows
 
@@ -36,3 +36,19 @@ Numbers can be synced to more than one QuickMessage account of the same person b
 3. Several numbers (dual SIM) and adding a number on another account.
 4. MMS pictures.
 5. Calls through the phone (relay).
+
+
+## What is built (build 1214)
+
+- **Android:** QuickMessage can be the default messaging app (`Sms.kt`, `SmsReceivers.kt`, `SmsComposeActivity.kt`, `MmsPdu.kt`, `MmsFileProvider.kt`, bridge `SmsBridge.kt`). It receives and sends SMS, receives and sends MMS (pictures, video, audio, group), keeps everything in the phone's own message store, and notifies. The bridge hands out a secret only while the texts page (`sms.html`) is on screen, so plugins and other pages cannot read texts.
+- **Page:** `sms.html` / `js/sms.js`: conversations, messages, pictures, sending, attachments, settings.
+- **Encrypted sync, opt-in only:** nothing leaves the phone until the person types "sync" in the consent box. Texts are encrypted on the phone with a personal "vault" key (`crypto.js`, wrapped for the user's own identity key and stored at `vaults/{uid}`). The database (`sms/{uid}/…`, owner-only rules) holds encrypted blobs plus times and sizes. Phone numbers never appear in paths: thread and line ids are keyed hashes.
+- **Sending from another device:** a second, separate opt-in ("Allow other devices to send"). The other device writes an encrypted request to `outbox`; the phone (gateway, `js/sms-sync.js`) sends it, deletes the request and writes an ack. The gateway heartbeat (`gw`) drives the "Your phone is offline" line. The gateway runs while the app is running (the app keeps itself alive for notifications).
+- **Reactions:** `js/sms-react.js` reads iPhone tapbacks (`Loved “…”`, `Removed a heart from “…”`) and emoji reactions (`Reacted 😀 to “…”`) from received texts and shows them on the right message; reactions you pick are sent in the same wording, so an iPhone shows a real tapback. A reaction text it can't match to a message stays visible as a normal text.
+
+## Limits to know
+
+- MMS needs mobile data. Carriers refuse large files (the page shrinks pictures; videos over 1 MB are refused). MMS parsing and sending is a compact own implementation, not a full MMS library.
+- Sync copies go under the phone's first SIM line; both SIMs' texts are copied, but the line choice for sending uses the SIM picker only on the phone.
+- The cloud copy can only be read with the account's identity key (recovery code on a new device).
+- Messages you delete on the phone are not removed from the copy automatically.

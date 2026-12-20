@@ -41,6 +41,12 @@ class MainActivity : Activity() {
         const val EXTRA_ANSWER = "answer"
         const val EXTRA_CALLACT = "callact"
         private const val REQ_PERMS = 1
+        private const val REQ_SMS = 11
+        private const val REQ_SMS_ROLE = 12
+        /** The texts page is showing (so a new text needs no notification). */
+        @Volatile var smsOpen = false
+        /** The page on screen is the texts page: only then may the page reach the phone's messages (a plugin or other page never can). */
+        @Volatile var smsPage = false
         private const val REQ_FILE = 2
         private const val REQ_PROJECTION = 3
 
@@ -140,6 +146,7 @@ class MainActivity : Activity() {
         CookieManager.getInstance().apply { setAcceptCookie(true); setAcceptThirdPartyCookies(web, true) }
         web.isLongClickable = false; web.setOnLongClickListener { true }; web.isHapticFeedbackEnabled = false
         web.addJavascriptInterface(bridge, "QMApp")
+        web.addJavascriptInterface(SmsBridge(this), "QMSms")
         // New / removed headsets, Bluetooth and USB audio are picked up straight from Android (no microphone access needed) and pushed to the page.
         try { (getSystemService(AUDIO_SERVICE) as AudioManager).registerAudioDeviceCallback(audioCb, android.os.Handler(android.os.Looper.getMainLooper())) } catch (_: Exception) {}
         web.webViewClient = object : WebViewClient() {
@@ -151,6 +158,7 @@ class MainActivity : Activity() {
                 try { startActivity(Intent(Intent.ACTION_VIEW, u)) } catch (_: Exception) {}
                 return true
             }
+            override fun onPageStarted(v: WebView, url: String?, f: android.graphics.Bitmap?) { smsPage = url != null && url.startsWith(Config.SITE_URL + "sms.html") }
             override fun onPageFinished(v: WebView, url: String?) { loaded = true }
             // The app has no service worker: SiteCache keeps every page/script/style it fetches and serves it when the host can't be reached.
             override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? = SiteCache.serve(r, Uri.parse(Config.SITE_URL).host)
@@ -271,6 +279,11 @@ class MainActivity : Activity() {
             if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true) }
             else window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         }
+        if (i != null && i.hasExtra("smsTo")) {
+            val q = "?to=" + Uri.encode(i.getStringExtra("smsTo") ?: "") + "&body=" + Uri.encode(i.getStringExtra("smsBody") ?: "")
+            web.loadUrl(Config.SITE_URL + "sms.html" + q); return
+        }
+        if (i != null && i.hasExtra("sms")) { val t = i.getLongExtra("sms", 0L); if (!loaded || web.url == null) web.loadUrl(Config.SITE_URL + "sms.html?th=$t") else web.loadUrl(Config.SITE_URL + "sms.html?th=$t"); return }
         val safe = chat != null && Regex("^[\\w-]{1,64}$").matches(chat)
         val answer = safe && i?.getBooleanExtra(EXTRA_ANSWER, false) == true
         if (answer) NotifyService.cancelAll(this)
@@ -486,8 +499,28 @@ class MainActivity : Activity() {
         requestPermissions(missing.toTypedArray(), 10)
     }
 
+    /** Asks for the permissions the texts page needs (or, with [contactsOnly], only for names from the contacts). */
+    fun askSmsPerms(contactsOnly: Boolean) {
+        val l = if (contactsOnly) arrayOf(Manifest.permission.READ_CONTACTS) else Sms.permsToAsk(this)
+        if (l.isEmpty()) { evalJs("window.__qmSmsChanged&&window.__qmSmsChanged()"); return }
+        try { requestPermissions(l, REQ_SMS) } catch (_: Exception) {}
+    }
+    /** Android's own "make QuickMessage your messaging app?" box. */
+    @Suppress("DEPRECATION")
+    fun askDefaultSms() {
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                val rm = getSystemService(android.app.role.RoleManager::class.java)
+                if (rm != null && rm.isRoleAvailable(android.app.role.RoleManager.ROLE_SMS)) { startActivityForResult(rm.createRequestRoleIntent(android.app.role.RoleManager.ROLE_SMS), REQ_SMS_ROLE); return }
+            }
+            startActivityForResult(Intent(android.provider.Telephony.Sms.Intents.ACTION_CHANGE_DEFAULT).putExtra(android.provider.Telephony.Sms.Intents.EXTRA_PACKAGE_NAME, packageName), REQ_SMS_ROLE)
+        } catch (_: Exception) {}
+    }
+    fun evalJs(code: String) { if (!isDestroyed) web.evaluateJavascript(code, null) }
+
     override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, res: IntArray) {
         super.onRequestPermissionsResult(code, perms, res)
+        if (code == REQ_SMS) { evalJs("window.__qmSmsChanged&&window.__qmSmsChanged()"); return }
         if (code != 10) return
         val r = pendingWebPerm ?: return
         pendingWebPerm = null
@@ -518,6 +551,7 @@ class MainActivity : Activity() {
     override fun onActivityResult(req: Int, res: Int, data: Intent?) {
         super.onActivityResult(req, res, data)
         when (req) {
+            REQ_SMS_ROLE -> evalJs("window.__qmSmsChanged&&window.__qmSmsChanged()")
             REQ_FILE -> { fileCb?.onReceiveValue(pickedUris(res, data)); fileCb = null }
             REQ_PROJECTION -> {
                 if (res == RESULT_OK && data != null) beginProjection(res, data)

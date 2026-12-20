@@ -305,5 +305,61 @@ export async function decBytes(chatId, buf) {
   return subtle.decrypt({ name: "AES-GCM", iv: u.subarray(0, 12), additionalData: aad(chatId) }, k, u.subarray(12));
 }
 
+
+// ---------------------------------------------------------------- personal vault (the user's own data, e.g. synced texts)
+// One random AES-GCM key per purpose ("sms"), wrapped for the user's OWN identity key and stored at vaults/{uid}/{name} (only they can read it).
+// Every device that has the identity (signed in + recovery code) can open it; the database only ever holds scrambled bytes.
+const vaultCache = new Map();
+const vaultAad = name => enc8.encode("qm-vault:" + ident.uid + ":" + name);
+export function vaultKey(name, create = false) {
+  if (!ident) return Promise.reject(new NoKey());
+  const ck = ident.uid + ":" + name + ":" + (create ? 1 : 0);
+  let p = vaultCache.get(ident.uid + ":" + name);
+  if (p) return p;
+  p = (async () => {
+    const r = ref(db, `vaults/${ident.uid}/${name}`);
+    let rec = (await get(r)).val();
+    if (!rec) {
+      if (!create) { vaultCache.delete(ident.uid + ":" + name); return null; }
+      const key = await subtle.generateKey({ name: "AES-GCM", length: 256 }, true, ["encrypt", "decrypt"]);
+      const iv = rnd(12);
+      const ct = await subtle.encrypt({ name: "AES-GCM", iv, additionalData: vaultAad(name) }, await sharedKey(ident.pubStr), await subtle.exportKey("raw", key));
+      await set(r, { iv: b64(iv), ct: b64(new Uint8Array(ct)), fp: ident.fp, ts: Date.now() });
+      rec = (await get(r)).val();         // two devices at once: whoever wrote last is the key everybody reads back
+    }
+    const raw = await subtle.decrypt({ name: "AES-GCM", iv: unb64(rec.iv), additionalData: vaultAad(name) }, await sharedKey(ident.pubStr), unb64(rec.ct));
+    return subtle.importKey("raw", raw, "AES-GCM", true, ["encrypt", "decrypt"]);
+  })().catch(e => { vaultCache.delete(ident.uid + ":" + name); throw e; });
+  vaultCache.set(ident.uid + ":" + name, p);
+  return p;
+}
+export const vaultForget = () => vaultCache.clear();
+export async function vaultEnc(name, text) {
+  const k = await vaultKey(name), iv = rnd(12);
+  const ct = await subtle.encrypt({ name: "AES-GCM", iv, additionalData: vaultAad(name) }, k, enc8.encode(text));
+  return "1." + b64(iv) + "." + b64(new Uint8Array(ct));
+}
+export async function vaultDec(name, s) {
+  const k = await vaultKey(name); if (!k) throw new NoKey();
+  const [, iv, ct] = s.split(".");
+  return dec8.decode(await subtle.decrypt({ name: "AES-GCM", iv: unb64(iv), additionalData: vaultAad(name) }, k, unb64(ct)));
+}
+export async function vaultEncBytes(name, buf) {
+  const k = await vaultKey(name), iv = rnd(12);
+  const ct = new Uint8Array(await subtle.encrypt({ name: "AES-GCM", iv, additionalData: vaultAad(name) }, k, buf));
+  const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12); return out;
+}
+export async function vaultDecBytes(name, buf) {
+  const k = await vaultKey(name); if (!k) throw new NoKey();
+  const u = new Uint8Array(buf);
+  return subtle.decrypt({ name: "AES-GCM", iv: u.subarray(0, 12), additionalData: vaultAad(name) }, k, u.subarray(12));
+}
+/** A keyed hash (hex, 20 chars) so database paths never contain a phone number: the same input always gives the same id, only for this user. */
+export async function vaultMac(name, text) {
+  const k = await vaultKey(name); if (!k) throw new NoKey();
+  const hk = await subtle.importKey("raw", await subtle.exportKey("raw", k), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return hex(new Uint8Array(await subtle.sign("HMAC", hk, enc8.encode(text)))).slice(0, 20);
+}
+
 /** Shown before anyone resets their keys (from the unlock prompt or Account → Encryption). */
 export const RESET_WARNING = "Resetting is a last resort. Try your recovery code first (or another device that is still signed in).\n\nIf you reset:\n• You get brand-new keys and a new recovery code.\n• Your old keys stop working everywhere. Other devices of yours that still have the old key will be asked to unlock again, and the old recovery code won't work.\n• Older encrypted messages stay unreadable here until another member of each chat opens it and shares access again. Messages nobody else can open are gone for good.\n• Unencrypted chats are not affected.";

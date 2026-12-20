@@ -180,7 +180,7 @@ def can_read(uid, pp):
     if t == "friend": return len(pp) > 1 and pp[1] == uid
     if t in ("friendPub", "friendCodes"): return len(pp) > 1                 # one entry at a time, never the whole list
     if t in ("accsettings", "userKeys", "linkPreviews"): return len(pp) > 1
-    if t in ("chatList", "live", "FCM"): return len(pp) > 1 and pp[1] == uid
+    if t in ("chatList", "live", "FCM", "vaults", "sms"): return len(pp) > 1 and pp[1] == uid     # vaults: the user's own keys; sms: their synced (encrypted) texts
     if t in ("privateChats", "calls"): return len(pp) > 1 and member(pp[1], uid)
     if t == "pushLog": return len(pp) >= 4 and (pp[3] == uid or get_at(["privateChats", pp[1], "messages", pp[2], "fromUid"]) == uid)    # nothing writes it here (no notification worker), so it stays empty
     return False
@@ -204,7 +204,7 @@ def can_write(uid, pp, value, newtree):
         if len(pp) != 2 or not FRIEND_RE.match(pp[1]): return False
         cur = get_at(["friendCodes", pp[1]])
         return (cur is None and value == uid) or (cur == uid and value is None)
-    if t in ("accsettings", "userKeys", "FCM"): return len(pp) > 1 and pp[1] == uid
+    if t in ("accsettings", "userKeys", "FCM", "vaults", "sms"): return len(pp) > 1 and pp[1] == uid
     if t == "chatList":
         if len(pp) < 2: return False
         if pp[1] == uid: return True
@@ -790,7 +790,7 @@ class H(BaseHTTPRequestHandler):
             if not hmac.compare_digest(u["hash"], hash_pw(d.get("password") or "", bytes.fromhex(u["salt"]))): return self.send_json(401, {"error": "Wrong password."})
             with LOCK:
                 USERS.pop(uid, None); BY_EMAIL.pop(u["email"].lower(), None)
-                apply_update(uid, {"accsettings/" + uid: None, "userKeys/" + uid: None, "chatList/" + uid: None, "live/" + uid: None, "FCM/" + uid: None, "friend/" + uid: None, "friendPub/" + uid: None}, trusted=True)
+                apply_update(uid, {"accsettings/" + uid: None, "userKeys/" + uid: None, "chatList/" + uid: None, "live/" + uid: None, "FCM/" + uid: None, "vaults/" + uid: None, "sms/" + uid: None, "friend/" + uid: None, "friendPub/" + uid: None}, trusted=True)
             return self.send_json(200, {"ok": True})
         if name == "lookup":                         # replaces email-lookup.php
             e = (q.get("email", [""])[0] or "").strip().lower(); t = BY_EMAIL.get(e)
