@@ -344,10 +344,46 @@ qm.on('chat-open', () =&gt; qm.toast('You opened a chat'));
 <td>1.91.0</td>
 </tr>
 <tr>
+<td><code>jump</code></td>
+<td>low</td>
+<td><code>qm.view.scroll("top"|"bottom")</code>, and <code>qm.messages.jump(key)</code> without needing <code>messages</code></td>
+<td>1.92.0</td>
+</tr>
+<tr>
+<td><code>quote</code></td>
+<td>low</td>
+<td><code>qm.chat.quote(key)</code>: starts a reply to a message (nothing is sent)</td>
+<td>1.92.0</td>
+</tr>
+<tr>
+<td><code>vibrate</code></td>
+<td>low</td>
+<td><code>qm.vibrate(pattern)</code> (<code>notify</code> also works, as before)</td>
+<td>1.92.0</td>
+</tr>
+<tr>
 <td><code>mute</code></td>
 <td>medium</td>
+<td><code>qm.view.scroll(where)</code></td>
+<td><code>jump</code></td>
+</tr>
+<tr>
+<td><code>qm.chat.quote(key)</code></td>
+<td><code>quote</code></td>
+<td>1.92.0</td>
+<td>Puts the reply bar on the message <code>key</code> and focuses the message box. Returns false if the message is not loaded.</td>
+</tr>
+<tr>
+<td><code>qm.meta()</code></td>
+<td>none</td>
+<td>1.92.0</td>
+<td>Facts about the running plugin: id, name, version, API version, site version, permissions, methods, state. No permission needed.</td>
+</tr>
+<tr>
 <td><code>qm.chat.mute(minutes, what?)</code>: mutes the open chat for you (0 = unmute), you confirm each time</td>
 <td>1.91.0</td>
+<td></td>
+<td></td>
 </tr>
 <tr>
 <td><code>markRead</code></td>
@@ -1063,6 +1099,43 @@ qm.on('chat-open', () =&gt; qm.toast('You opened a chat'));
 </tr>
 </tbody>
 </table></div>
+<h3 id="developer-tools-for-plugin-makers-turn-on-developer-mode-in-settings">Developer tools for plugin makers (turn on Developer mode in Settings)</h3>
+<p>With Developer mode on, the <strong>Plugins</strong> tab gets a <strong>🔌 Plugin inspector</strong> button, and the app's developer view ends with one card per running plugin. Everything updates live (every second).</p>
+<div class="doc-table"><table>
+<thead>
+<tr>
+<th>What you see</th>
+<th>Why it helps</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>State (<code>starting</code>, <code>running</code>, <code>error</code>), the last error, how long it has been running</td>
+<td>Spot a plugin that crashed or never finished starting</td>
+</tr>
+<tr>
+<td>Permissions with their risk level, code size, sandbox on/off, API version</td>
+<td>Check what the plugin really asked for</td>
+</tr>
+<tr>
+<td>Per-method statistics: calls, errors, average / slowest time, last call</td>
+<td>Find the slow or failing <code>qm.*</code> call</td>
+</tr>
+<tr>
+<td>The last 150 calls (method, short arguments, result, time)</td>
+<td>See exactly what your plugin asked the app to do</td>
+</tr>
+<tr>
+<td>Events delivered per name (<code>message-new</code>, <code>message-reacted</code> …)</td>
+<td>Check your <code>qm.on(...)</code> listeners fire</td>
+</tr>
+<tr>
+<td>Your <code>console</code> log lines and how many UI pieces (panels, banners, menu items, commands) it holds</td>
+<td>Debug without opening browser tools</td>
+</tr>
+</tbody>
+</table></div>
+<p>Inside a plugin, <code>qm.meta()</code> needs no permission and returns <code>{id, name, version, apiVersion, siteVersion, permissions, sandboxed, methods, startedAt, state}</code>: handy for feature checks (<code>meta.methods.includes("view.scroll")</code>) and for bug reports. With the <code>devinfo</code> permission you can also add your own cards to any developer view (<code>qm.dev.addCard</code>).</p>
 <h3 id="page-control-needs-page">Page control (needs <code>page</code>)</h3>
 <p><code>frame</code> is <code>"detail"</code> (the open chat or account page, default), <code>"call"</code> or <code>"shell"</code> (the chat list).</p>
 <div class="doc-table"><table>

@@ -33,10 +33,11 @@ addEventListener("message",e=>{ if(e.source!==parent)return; const d=e.data; if(
 const qm={ version:SITE, apiVersion:API,
   permissions:{list:()=>PERMS.slice(),has:k=>PERMS.includes(k),sandboxed:${unsafe ? "false" : "true"}},
   on(ev,fn){(handlers[ev]=handlers[ev]||[]).push(fn);return ()=>qm.off(ev,fn);}, off(ev,fn){handlers[ev]=(handlers[ev]||[]).filter(f=>f!==fn);},
-  toast:(t,k)=>call("toast",[t,k]), me:()=>call("me"), log:(...a)=>call("log",a.map(x=>typeof x==="string"?x:JSON.stringify(x))),
+  toast:(t,k)=>call("toast",[t,k]), me:()=>call("me"), meta:()=>call("meta"), log:(...a)=>call("log",a.map(x=>typeof x==="string"?x:JSON.stringify(x))),
   style:{set:css=>call("style.set",[css]),clear:()=>call("style.clear")},
   storage:{get:k=>call("storage.get",[k]),set:(k,v)=>call("storage.set",[k,v]),remove:k=>call("storage.remove",[k]),all:()=>call("storage.all")},
-  chat:{mute:(m,w)=>call("chat.mute",[m,w]),current:()=>call("chat.current"),insertText:t=>call("chat.insertText",[t]),open:id=>call("chat.open",[id])},
+  view:{scroll:w=>call("view.scroll",[w])},
+  chat:{quote:k=>call("chat.quote",[k]),mute:(m,w)=>call("chat.mute",[m,w]),current:()=>call("chat.current"),insertText:t=>call("chat.insertText",[t]),open:id=>call("chat.open",[id])},
   panel:{set:o=>call("panel.set",[o]),hide:()=>call("panel.hide")},
   page:{query:(s,o)=>call("page.query",[s,o]),click:(s,o)=>call("page.click",[s,o]),type:(s,t,o)=>call("page.type",[s,t,o]),scroll:o=>call("page.scroll",[o]),
     scrollUntil:o=>call("page.scrollUntil",[o]),cancel:()=>call("page.cancel"),highlight:(s,o)=>call("page.highlight",[s,o]),url:o=>call("page.url",[o])},
@@ -101,6 +102,7 @@ const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
 }
 
 let baseTitle = null;
+const needAny = (run, perms) => { if (!perms.some(p => run.plugin.permissions.includes(p))) throw new Error(`Needs the "${perms[0]}" permission (add it to the plugin).`); };
 const need = (run, perm) => { if (!run.plugin.permissions.includes(perm)) throw new Error(`Needs the "${perm}" permission (add it to the plugin).`); };
 
 function frames() { return [...document.querySelectorAll("iframe")].filter(f => { try { return !!f.contentDocument; } catch (_) { return false; } }); }
@@ -404,6 +406,8 @@ async function waitForEl(run, sel, o) {
 const api = {
   toast: (run, [t, k]) => { need(run, "toast"); localToast(`${run.plugin.name}: ${String(t).slice(0, 200)}`, ["info", "success", "error"].includes(k) ? k : "info"); },
   log: (run, a) => { run.logs.push(a.join(" ").slice(0, 500)); if (run.logs.length > 100) run.logs.shift(); console.log("[plugin " + run.plugin.name + "]", ...a); },
+  // About the plugin itself (no permission needed): what it was granted, which version of the site and plugin API it runs on, what exists.
+  meta: run => ({ id: run.plugin.id, name: run.plugin.name, version: run.plugin.version, apiVersion: run.plugin.apiVersion, siteVersion: SITE_VERSION, permissions: run.plugin.permissions.slice(), sandboxed: !run.plugin.permissions.includes("unsandboxed"), methods: Object.keys(api).sort(), startedAt: run.startedAt || 0, state: run.state }),
   me: run => { need(run, "me"); return { uid: ctx.uid, displayName: ctx.name }; },
   "style.set": (run, [css]) => { need(run, "style"); run.css = String(css).slice(0, 50000); applyStyle(run); },
   "style.clear": run => { need(run, "style"); run.css = ""; applyStyle(run); },
@@ -554,7 +558,10 @@ const api = {
   "messages.list": (run, [o]) => { need(run, "messages"); const w = msgWin(); if (!w) throw new Error("No chat is open."); o = o || {}; return msgFilter(w.__qmMsgs(), o).slice(-clampN(o.limit, 1, 300, 50)); },
   "messages.find": (run, [o]) => { need(run, "messages"); const w = msgWin(); if (!w) throw new Error("No chat is open."); o = o || {}; if (!o.text && !o.regex && !o.type && o.fromMe === undefined) throw new Error("Give text, regex, type or fromMe to look for."); return msgFilter(w.__qmMsgs(), o).slice(-clampN(o.limit, 1, 300, 20)); },
   "messages.get": (run, [k]) => { need(run, "messages"); const w = msgWin(); if (!w) throw new Error("No chat is open."); return w.__qmMsgs().find(m => m.key === String(k)) || null; },
-  "messages.jump": (run, [k]) => { need(run, "messages"); const d = targetDoc("detail"), el = d && d.getElementById("msg-" + String(k).replace(/[^\w-]/g, "")); if (!el) return false; flash(el); return true; },
+  "view.scroll": (run, [where]) => { need(run, "jump"); const d = targetDoc("detail"); const sc = scroller(d); const w = String(where || "bottom");
+    if (w === "top") sc.scrollTo({ top: 0, behavior: "smooth" }); else if (w === "bottom") sc.scrollTo({ top: sc.scrollHeight, behavior: "smooth" }); else throw new Error('Use "top" or "bottom".'); return true; },
+  "chat.quote": (run, [k]) => { need(run, "quote"); const w = needChat(); if (!w.__qmQuote) throw new Error("Not supported here."); return !!w.__qmQuote(String(k)); },
+  "messages.jump": (run, [k]) => { needAny(run, ["messages", "jump"]); const d = targetDoc("detail"), el = d && d.getElementById("msg-" + String(k).replace(/[^\w-]/g, "")); if (!el) return false; flash(el); return true; },
   "messages.reply": (run, [k, t]) => api["chat.send"](run, [t, { replyTo: k }]),
   // clipboard, notifications, vibration
   "clipboard.write": async (run, [t]) => { need(run, "clipboard"); try { await navigator.clipboard.writeText(String(t ?? "").slice(0, 20000)); return true; } catch (_) { throw new Error("The browser did not allow clipboard access right now."); } },
@@ -653,7 +660,7 @@ const api = {
     if (document.hidden && typeof Notification !== "undefined" && Notification.permission === "granted") { try { new Notification(title, { body }); return "system"; } catch (_) { /* fall through */ } }
     localToast(body ? `${title} - ${body}` : title, "info", 5000); return "toast";
   },
-  vibrate: (run, [p]) => { need(run, "notify"); const pat = (Array.isArray(p) ? p : [p]).slice(0, 8).map(n => clampN(n, 0, 2000, 0)); try { return !!(navigator.vibrate && navigator.vibrate(pat)); } catch (_) { return false; } },
+  vibrate: (run, [p]) => { needAny(run, ["notify", "vibrate"]); const pat = (Array.isArray(p) ? p : [p]).slice(0, 8).map(n => clampN(n, 0, 2000, 0)); try { return !!(navigator.vibrate && navigator.vibrate(pat)); } catch (_) { return false; } },
   // keyboard shortcuts
   "keys.add": (run, [o]) => {
     need(run, "keys"); o = o || {}; const id = String(o.id || "").slice(0, 40); if (!/^[\w.-]{1,40}$/.test(id)) throw new Error("A shortcut needs an id (letters, numbers, - _ .).");
@@ -798,7 +805,25 @@ const api = {
   crash: (run, [e]) => { run.state = "crashed"; run.error = String(e).slice(0, 600); api.log(run, ["crashed: " + run.error]); localToast(`Plugin “${run.plugin.name}” crashed: ${run.error.split("\n")[0]}`, "error", 6000); }
 };
 
-function send(run, event, data) { try { run.frame.contentWindow.postMessage({ qm: 1, event, data }, "*"); } catch (_) { /* frame gone */ } }
+// ---- inspector data (Developer mode): every API call a plugin makes, how long it took, whether it failed, and which events it was sent
+const devArgs = a => { try { return JSON.stringify(a, (k, v) => typeof v === "string" && v.length > 60 ? v.slice(0, 60) + "…" : v).slice(0, 160); } catch (_) { return "?"; } };
+function track(run, rec) {
+  if (rec.m === "log" || rec.m === "ready") return;
+  const st = run.stats || (run.stats = {}), x = st[rec.m] || (st[rec.m] = { n: 0, errs: 0, ms: 0, max: 0, last: 0 });
+  x.n++; x.ms += rec.ms; x.max = Math.max(x.max, rec.ms); x.last = rec.t; if (!rec.ok) x.errs++;
+  (run.calls || (run.calls = [])).push(rec); if (run.calls.length > 150) run.calls.shift();
+}
+/** Everything the Developer-mode inspector shows about the running plugins. */
+export function inspect() {
+  return [...runs.values()].map(r => ({
+    id: r.plugin.id, name: r.plugin.name, version: r.plugin.version, apiVersion: r.plugin.apiVersion, state: r.state, error: r.error,
+    sandboxed: !r.plugin.permissions.includes("unsandboxed"), permissions: r.plugin.permissions.slice(), codeBytes: r.plugin.code.length,
+    startedAt: r.startedAt || 0, stats: r.stats || {}, events: r.events || {}, calls: (r.calls || []).slice(-60), logs: r.logs.slice(-40),
+    uiCounts: { buttons: r.buttons.size, commands: r.commands.size, keys: r.keys.size, triggers: r.triggers.size, views: r.views.size, banners: r.banners.size, menu: r.menu.size, cards: r.cards.size }
+  }));
+}
+
+function send(run, event, data) { (run.events || (run.events = {}))[event] = (run.events[event] || 0) + 1; try { run.frame.contentWindow.postMessage({ qm: 1, event, data }, "*"); } catch (_) { /* frame gone */ } }
 const PERM_OF = { message: "messages", "chat-open": "chat", "chat-close": "chat", button: "buttons", "call-state": "calls", "dev-view": "devinfo", "page-load": "page", key: "keys", command: "commands", "banner-button": "panel", "ui-action": "ui", "ui-close": "ui", "menu-click": "menu", "trigger-query": "triggers", "trigger-pick": "triggers", "before-send": "beforeSend", "message-edited": "watchEdits", "message-deleted": "watchDeletes", "message-reacted": "watchReactions", "chat-message": "watchMessages", typing: "typing", "unread-change": "unread", "message-read": "watchReads", "incoming-call": "watchCalls", "chat-added": "watchChatList", "chat-removed": "watchChatList" };
 const wants = (run, event) => !PERM_OF[event] || run.plugin.permissions.includes(PERM_OF[event]);
 
@@ -808,7 +833,9 @@ addEventListener("message", async e => {
   const reply = (result, error) => { try { e.source.postMessage({ qm: 1, reply: true, id: d.id, result, error }, "*"); } catch (_) { /* ignore */ } };
   const fn = api[d.m];
   if (!fn) return reply(undefined, "Unknown method " + String(d.m).slice(0, 40));
-  try { reply(await fn(run, Array.isArray(d.a) ? d.a : [])); } catch (err) { reply(undefined, String(err && err.message || err)); }
+  const t0 = performance.now(), rec = { t: Date.now(), m: String(d.m).slice(0, 40), ms: 0, ok: true, err: "", args: devArgs(d.a) };
+  try { reply(await fn(run, Array.isArray(d.a) ? d.a : [])); } catch (err) { rec.ok = false; rec.err = String(err && err.message || err).slice(0, 200); reply(undefined, rec.err); }
+  rec.ms = Math.round((performance.now() - t0) * 10) / 10; track(run, rec);
 });
 
 export function startPlugin(p) {
@@ -821,7 +848,8 @@ export function startPlugin(p) {
   frame.setAttribute("aria-hidden", "true"); frame.tabIndex = -1; frame.title = "Plugin: " + p.name;
   frame.style.cssText = "position:fixed;width:0;height:0;border:0;opacity:0;pointer-events:none";
   frame.srcdoc = boot(p.code, p);
-  runs.set(p.id, { frame, plugin: p, sig: pluginSig(p), state: "starting", error: "", logs: [], css: "", vars: {}, sheets: new Map(), panelEl: null, bannerEl: null, banners: new Map(), windows: new Map(), menu: new Map(), triggers: new Map(), views: new Map(), beforeSend: false, buttons: new Map(), cards: new Map(), keys: new Map(), commands: new Map(), hidden: new Map(), origTitle: null, sent: [], dead: false, search: null });
+  import("./analytics.js").then(m => m.track("plugin_started", { perms: p.permissions.length, sandboxed: !p.permissions.includes("unsandboxed") })).catch(() => {});
+  runs.set(p.id, { frame, plugin: p, sig: pluginSig(p), startedAt: Date.now(), state: "starting", error: "", logs: [], css: "", vars: {}, sheets: new Map(), panelEl: null, bannerEl: null, banners: new Map(), windows: new Map(), menu: new Map(), triggers: new Map(), views: new Map(), beforeSend: false, buttons: new Map(), cards: new Map(), keys: new Map(), commands: new Map(), hidden: new Map(), origTitle: null, sent: [], dead: false, search: null });
   document.body.appendChild(frame);
 }
 const pluginSig = p => JSON.stringify([p.code, p.permissions, p.name, p.version]);
@@ -932,4 +960,4 @@ function triggerProviders(ch, chatId) {
 /** The look rules of every running plugin that may change how messages look. */
 function viewRules() { const out = []; for (const r of runs.values()) if (!r.dead && r.state !== "error" && r.plugin.permissions.includes("messageView")) for (const v of r.views.values()) out.push(v); return out; }
 function refreshViews() { try { const w = msgWin(); w && w.__qmViewRefresh && w.__qmViewRefresh(); } catch (_) { /* no chat open */ } }
-export const plugins = { hasBeforeSend, beforeSend, settingsChanged, triggerChars, triggerProviders, viewRules, refreshViews, menuItems, menuClick, emit, setContext, startPlugin, stopPlugin, startAll, stopAll, status, devCards, devView, command: runCommand };
+export const plugins = { inspect, hasBeforeSend, beforeSend, settingsChanged, triggerChars, triggerProviders, viewRules, refreshViews, menuItems, menuClick, emit, setContext, startPlugin, stopPlugin, startAll, stopAll, status, devCards, devView, command: runCommand };

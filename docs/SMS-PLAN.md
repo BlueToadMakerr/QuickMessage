@@ -52,3 +52,8 @@ Numbers can be synced to more than one QuickMessage account of the same person b
 - Sync copies go under the phone's first SIM line; both SIMs' texts are copied, but the line choice for sending uses the SIM picker only on the phone.
 - The cloud copy can only be read with the account's identity key (recovery code on a new device).
 - Messages you delete on the phone are not removed from the copy automatically.
+
+
+## Companion mode (build 1215)
+
+QuickMessage works without being the default SMS app, like AirDroid: READ_SMS to list texts, SMS_RECEIVED to notice new ones, SmsManager to send plain texts. Sent texts and read marks live in QuickMessage's private storage (`sms_local`), because only the default app can write the phone's store. MMS / group sending, deleting and RCS are not available in this mode (RCS is never available to third-party apps). Choosing QuickMessage as the default app stays optional.

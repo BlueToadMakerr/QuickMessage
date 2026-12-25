@@ -24,6 +24,9 @@ Events are tied to the account's random Firebase id as GA `user_id` (web) / user
 | `tray_send` | `files` (bucket) | attachment tray use |
 | `file_upload` | `host`, `ok`, `size` (bucket), `tries`, `reason` | which file hosts work |
 | `pin_toggled`, `mute_set`, `message_action`, `chat_menu_tab`, `search_used`, `code_viewer_open`, `encryption_toggled` | small flags (on/off, tab, language) | feature use |
+| `quote_jump`, `image_paste` (`where` = app / web) | none / where | quote auto-jump, pasted images |
+| `texts_open` (`mode`), `texts_send` (`kind` sms / mms, `mode`, `ok`), `texts_sync` (`on`) | small flags | Texts page use (never numbers or text) |
+| `plugin_started` (`perms` count, `sandboxed`), `plugin_inspector_open` | counts only | plugin use (never names or code) |
 | `call_joined`, `call_left` | `video`, `audio`, `length` (bucket) | call use |
 | `login`, `sign_up`, `notifications_enabled`, `tour_page`, `tour_done`, `setting_changed` (`setting` = the control's name), `full_refresh`, `pwa_installed` | method / page / platform | onboarding and settings use |
 | user properties | `site_version`, `platform` (desktop_web / mobile_web / android_app / ios_app), `standalone` | versions and platforms in use |

@@ -112,6 +112,10 @@
                 <data android:mimeType="application/vnd.wap.mms-message" />
             </intent-filter>
         </receiver>
+        <!-- Companion mode (QuickMessage is not the default app): just hears that a text arrived -->
+        <receiver android:name=".SmsReceivedReceiver" android:exported="true" android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter><action android:name="android.provider.Telephony.SMS_RECEIVED" /></intent-filter>
+        </receiver>
         <receiver android:name=".MmsDownloadedReceiver" android:exported="false" />
         <receiver android:name=".SmsSentReceiver" android:exported="false" />
         <service android:name=".RespondViaMessageService" android:exported="true" android:permission="android.permission.SEND_RESPOND_VIA_MESSAGE">

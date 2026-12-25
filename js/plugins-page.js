@@ -1,5 +1,6 @@
 import { hydrateIcons, toast, confirmDialog, promptDialog, copyText } from "./ui.js";
-import { devOn } from "./dev.js";
+import { devOn, devButton } from "./dev.js";
+import { showPluginInspector } from "./dev-plugins.js";
 import { loadPlugins, savePlugins, normalize, newPluginId, PERMISSIONS, PERM_INFO, UNSANDBOXED_WARNING, groupPermissions, riskOf, unreviewed, pluginIssues, isBlocked, checkPluginUpdate, fetchPluginFromUrl, loadSchema, loadSettings, saveSettings, cleanSettingValue, clearPluginData } from "./plugin-store.js";
 import { SITE_VERSION, API_VERSION, checkSiteVersion, lastCheck } from "./version.js";
 import { QM } from "./embed.js";
@@ -83,6 +84,7 @@ function verLine() {
 function paintList() {
   const list = loadPlugins(), box = $("list"), st = host()?.status?.() || [];
   box.replaceChildren();
+  if (devOn()) box.append(devButton("\u{1F50C} Plugin inspector", showPluginInspector, { title: "Every plugin's API calls, timings, events, errors and log", cls: "small" }));
   if (!list.length) box.append(el("p", { className: "muted", textContent: "No plugins yet." }));
   for (const p of list) {
     const issues = pluginIssues(p), up = updates.get(p.id), run = st.find(s => s.id === p.id);

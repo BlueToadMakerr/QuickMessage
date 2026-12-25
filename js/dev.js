@@ -60,6 +60,10 @@ export function envInfo() {
     viewport: { w: innerWidth, h: innerHeight, dpr: devicePixelRatio }, network: { type: c.effectiveType, downlink: c.downlink, rtt: c.rtt, saveData: c.saveData },
     memoryMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : undefined,
     loadedResources: res, localStorageBytesByKey: store,
+    site: (() => { try { return { version: document.documentElement.dataset.siteVersion || undefined, base: document.baseURI, referrer: document.referrer || undefined, visibility: document.visibilityState, framed: window.top !== window }; } catch (_) { return {}; } })(),
+    device: { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, languages: nav.languages && [...nav.languages], cores: nav.hardwareConcurrency, deviceMemoryGB: nav.deviceMemory, touchPoints: nav.maxTouchPoints, platform: (nav.userAgentData && nav.userAgentData.platform) || nav.platform, mobile: nav.userAgentData ? nav.userAgentData.mobile : undefined, cookies: nav.cookieEnabled, colorScheme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light", reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches, screen: { w: screen.width, h: screen.height } },
+    support: { serviceWorker: "serviceWorker" in nav, webrtc: !!window.RTCPeerConnection, mediaDevices: !!(nav.mediaDevices && nav.mediaDevices.getUserMedia), screenShare: !!(nav.mediaDevices && nav.mediaDevices.getDisplayMedia), pictureInPicture: !!document.pictureInPictureEnabled, notifications: "Notification" in window, webCrypto: !!(window.crypto && crypto.subtle), indexedDB: "indexedDB" in window, clipboardRead: !!(nav.clipboard && nav.clipboard.read), share: !!nav.share, wakeLock: "wakeLock" in nav, fullscreen: !!document.fullscreenEnabled, webLocks: !!nav.locks, badging: "setAppBadge" in nav, vibrate: "vibrate" in nav, bluetooth: "bluetooth" in nav, serial: "serial" in nav },
+    appBridge: window.QMApp ? { methods: Object.keys(window.QMApp).length || undefined, textsBridge: !!window.QMSms } : null,
     navigation: (() => { try { const n = performance.getEntriesByType("navigation")[0]; return n && { domContentLoadedMs: Math.round(n.domContentLoadedEventEnd), loadMs: Math.round(n.loadEventEnd) }; } catch (_) { return null; } })(),
   };
 }
@@ -295,4 +299,15 @@ export function pageLinkRows(link, PAGES, TABS) {
     { title: "Pages", rows: Object.entries(PAGES).map(([k, v]) => [v[0], link.page(k)]) },
     { title: "Settings tabs", rows: Object.entries(TABS).map(([k, v]) => ["Settings \u2192 " + v, link.settings(k)]) }
   ];
+}
+
+/** Slower facts for raw views (permissions, storage use, service worker, caches). Await it and merge into a view's data. */
+export async function envInfoMore() {
+  const out = {}, nav = navigator;
+  try { if (nav.storage && nav.storage.estimate) { const e = await nav.storage.estimate(); out.storage = { usedMB: Math.round((e.usage || 0) / 1048576), quotaMB: Math.round((e.quota || 0) / 1048576) }; } } catch (_) { /* ignore */ }
+  try { if (nav.permissions) { const p = {}; for (const n of ["notifications", "microphone", "camera", "geolocation", "clipboard-read", "persistent-storage"]) { try { p[n] = (await nav.permissions.query({ name: n })).state; } catch (_) { /* not known here */ } } out.permissions = p; } } catch (_) { /* ignore */ }
+  try { if (window.caches) { const k = await caches.keys(); out.caches = {}; for (const n of k) out.caches[n] = (await (await caches.open(n)).keys()).length; } } catch (_) { /* ignore */ }
+  try { if (nav.serviceWorker) { const r = await nav.serviceWorker.getRegistrations(); out.serviceWorkers = r.map(x => ({ scope: x.scope, state: x.active && x.active.state, waiting: !!x.waiting })); } } catch (_) { /* ignore */ }
+  try { if (nav.getBattery) { const b = await nav.getBattery(); out.battery = { level: Math.round(b.level * 100), charging: b.charging }; } } catch (_) { /* ignore */ }
+  return out;
 }

@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Message
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.webkit.*
 import android.widget.FrameLayout
@@ -17,7 +18,7 @@ import android.widget.FrameLayout
  * "call area only" idea as the lock-screen protection. It shares the app's sign-in (same WebView storage) but runs its own page.
  */
 class BubbleActivity : Activity() {
-    private lateinit var web: WebView
+    private lateinit var web: ImageWebView
     private var chat = ""
     private var fileCb: ValueCallback<Array<Uri>>? = null
     private var camReq: PermissionRequest? = null
@@ -32,7 +33,7 @@ class BubbleActivity : Activity() {
         val night = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
         val bg = getSharedPreferences("quickmessage", MODE_PRIVATE).getInt("barColor", if (night) 0xFF0E1014.toInt() else 0xFFF4F5F9.toInt())
         val root = FrameLayout(this).apply { setBackgroundColor(bg) }
-        web = WebView(this)
+        web = ImageWebView(this) { info, flags -> pasteContent(info, flags) }
         web.setBackgroundColor(bg)
         root.addView(web, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
@@ -76,8 +77,29 @@ class BubbleActivity : Activity() {
     }
 
     /** The little part of the app bridge a bubble needs: no safe-area padding (the bubble window has none), light/dark, nothing else. */
+
+    /** The keyboard inserted a picture: read it and hand it to the message box (js/message.js → __qmPasteImage). */
+    private fun pasteContent(info: android.view.inputmethod.InputContentInfo, flags: Int): Boolean {
+        val mime = info.description.getMimeType(0) ?: "image/png"
+        if (!mime.startsWith("image/")) return false
+        val needsPermission = Build.VERSION.SDK_INT >= 25 && (flags and android.view.inputmethod.InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION) != 0
+        try { if (needsPermission) info.requestPermission() } catch (_: Exception) { return false }
+        Thread {
+            try {
+                val bytes = contentResolver.openInputStream(info.contentUri)?.use { it.readBytes() } ?: return@Thread
+                if (bytes.size > 8_000_000) { runOnUiThread { android.widget.Toast.makeText(this, "That image is too large to paste", android.widget.Toast.LENGTH_SHORT).show() }; return@Thread }
+                val b64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+                val safeMime = if (Regex("^image/[a-z0-9.+-]{1,20}$").matches(mime)) mime else "image/png"
+                runOnUiThread { web.evaluateJavascript("window.__qmPasteImage&&window.__qmPasteImage('$safeMime','$b64','')", null) }
+            } catch (_: Exception) {
+            } finally { try { if (needsPermission) info.releasePermission() } catch (_: Exception) {} }
+        }.start()
+        return true
+    }
+
     inner class Bridge {
         @JavascriptInterface fun isApp() = true
+        @JavascriptInterface fun setImagePaste(on: Boolean) { runOnUiThread { web.setAccept(on) } }
         @JavascriptInterface fun insets(): String = "{\"t\":0,\"b\":0,\"l\":0,\"r\":0}"
         @JavascriptInterface fun inPip() = false
         @JavascriptInterface fun isForeground() = true

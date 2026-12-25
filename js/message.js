@@ -1042,7 +1042,13 @@ function quoteEl(r) {
   q.append(n, t);
   q.addEventListener("click", () => {
     const target = document.getElementById("msg-" + r.key);
-    if (!target) { toast("That message is further up — scroll up to load it.", "info", 2500); return; }
+    if (!target) {
+      // Not loaded yet: open the chat around that message (the same view the search results use), with a way back to the present.
+      if (protect()) { toast("Older messages are hidden while you are locked in a call.", "info", 2500); return; }
+      track("quote_jump", {}); toast("Jumping to that message…", "info", 1200);
+      const u = new URL(location.href); u.searchParams.set("at", r.key); location.replace(u);
+      return;
+    }
     target.scrollIntoView({ block: "center", behavior: "smooth" });
     target.classList.add("flash"); setTimeout(() => target.classList.remove("flash"), 1300);
   });
@@ -1167,6 +1173,7 @@ window.__qmLocalMessage = (plugin, text, title) => {
   const nearEnd = messagesDiv.scrollHeight - messagesDiv.scrollTop - messagesDiv.clientHeight < 160;
   messagesDiv.append(row); if (nearEnd) messagesDiv.scrollTop = messagesDiv.scrollHeight;
 };
+window.__qmQuote = key => { key = String(key); if (!msgData.has(key)) return false; setReply(key); msgInput.focus(); return true; };
 window.__qmComposer = {
   get: () => msgInput.value,
   set: t => { msgInput.value = String(t); msgInput.dispatchEvent(new Event("input", { bubbles: true })); mbox.refresh(); autosize(); },
@@ -1898,7 +1905,16 @@ msgInput.addEventListener("paste", e => {
   e.preventDefault();
   pasteFile(file);
 });
+// The Android keyboard offers pictures (clipboard / GIF / stickers) only in the message box: every other box (search, names…) tells it "no pictures".
+{
+  const imgBox = on => { try { window.QMApp && window.QMApp.setImagePaste && window.QMApp.setImagePaste(!!on); } catch (_) { /* ignore */ } };
+  msgInput.addEventListener("focus", () => imgBox(true));
+  document.addEventListener("focusin", e => { if (e.target !== msgInput) imgBox(false); });
+  msgInput.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== msgInput) imgBox(false); }, 0));
+  window.addEventListener("pagehide", () => imgBox(false));
+}
 window.__qmPasteImage = (mime, b64, name) => {
+  track("image_paste", { where: window.QMApp && QMApp.setImagePaste ? "app" : "web" });
   try {
     const bin = atob(b64), bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);

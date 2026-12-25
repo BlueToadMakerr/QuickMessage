@@ -29,6 +29,24 @@ object Sms {
     const val CH = "texts"
     private val PERMS_BASE = arrayOf(Manifest.permission.SEND_SMS, Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS)
 
+    // ---- companion mode: when QuickMessage is NOT the default app Android lets it read texts and send them, but not write the
+    // phone's store. So sent texts and "read" marks are kept in QuickMessage's own private file instead.
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("sms_local", Context.MODE_PRIVATE)
+    private fun localSent(ctx: Context): JSONArray = try { JSONArray(prefs(ctx).getString("sent", "[]")) } catch (_: Throwable) { JSONArray() }
+    @Synchronized private fun saveLocalSent(ctx: Context, a: JSONArray) {
+        val keep = JSONArray(); val from = if (a.length() > 400) a.length() - 400 else 0
+        for (i in from until a.length()) keep.put(a.get(i))
+        prefs(ctx).edit().putString("sent", keep.toString()).apply()
+    }
+    private fun readMark(ctx: Context, th: Long): Long = prefs(ctx).getLong("read$th", 0L)
+    private fun threadOf(ctx: Context, to: String): Long = try { Telephony.Threads.getOrCreateThreadId(ctx, to) } catch (_: Throwable) { 0L }
+    @Synchronized fun setLocalState(ctx: Context, k: String, st: String) {
+        val a = localSent(ctx); for (i in 0 until a.length()) { val o = a.getJSONObject(i); if (o.optString("k") == k) o.put("st", st) }
+        saveLocalSent(ctx, a)
+    }
+    /** What the person sees about how texts work right now (shown on the texts page and in developer info). */
+    fun mode(ctx: Context): String = if (isDefault(ctx)) "default" else if (hasPerms(ctx)) "companion" else "off"
+
     fun isDefault(ctx: Context): Boolean = try { Telephony.Sms.getDefaultSmsPackage(ctx) == ctx.packageName } catch (_: Throwable) { false }
     fun has(ctx: Context, p: String) = ctx.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
     fun hasPerms(ctx: Context) = PERMS_BASE.all { has(ctx, it) }
@@ -115,7 +133,20 @@ object Sms {
                 }
             }
         } catch (_: Throwable) {}
-        return out
+        if (isDefault(ctx)) return out
+        // companion mode: read state is ours, and texts we sent are only in our own log
+        val list = ArrayList<JSONObject>(); for (i in 0 until out.length()) list.add(out.getJSONObject(i))
+        for (t in list) if (t.optBoolean("unread") && t.optLong("ts") <= readMark(ctx, t.optLong("th"))) t.put("unread", false)
+        val sent = localSent(ctx)
+        for (i in 0 until sent.length()) {
+            val o = sent.getJSONObject(i); val th = o.optLong("th"); val ts = o.optLong("ts")
+            val t = list.firstOrNull { it.optLong("th") == th }
+            if (t != null) { if (ts > t.optLong("ts")) { t.put("ts", ts); t.put("snippet", o.optString("text")) } }
+            else if (th != 0L) list.add(JSONObject().put("th", th).put("addrs", JSONArray().put(o.optString("addr"))).put("names", JSONArray().put(contactName(ctx, o.optString("addr"))))
+                .put("snippet", o.optString("text")).put("ts", ts).put("unread", false))
+        }
+        list.sortByDescending { it.optLong("ts") }
+        val res = JSONArray(); for (t in list.take(limit)) res.put(t); return res
     }
 
     private fun smsObj(c: android.database.Cursor): JSONObject {
@@ -157,6 +188,17 @@ object Sms {
         val all = ArrayList<JSONObject>()
         try { ctx.contentResolver.query(Telephony.Sms.CONTENT_URI, null, smsSel, smsArgs, "date DESC")?.use { c -> var n = 0; while (c.moveToNext() && n < limit) { all.add(smsObj(c)); n++ } } } catch (_: Throwable) {}
         try { ctx.contentResolver.query(Telephony.Mms.CONTENT_URI, null, mmsSel, mmsArgs, "date DESC")?.use { c -> var n = 0; while (c.moveToNext() && n < limit) { all.add(mmsObj(ctx, c)); n++ } } } catch (_: Throwable) {}
+        if (!isDefault(ctx)) {
+            val sent = localSent(ctx)
+            for (i in 0 until sent.length()) {
+                val o = sent.getJSONObject(i)
+                if (smsSel != null && smsSel.startsWith("thread_id=?") && o.optLong("th").toString() != smsArgs!![0]) continue
+                if (smsSel != null && smsSel.startsWith("date>?") && o.optLong("ts") <= smsArgs!![0].toLong()) continue
+                if (smsSel != null && smsSel.contains("date<?") && o.optLong("ts") >= smsArgs!![1].toLong()) continue
+                all.add(JSONObject(o.toString()).put("kind", "sms").put("out", true))
+            }
+            for (o in all) if (!o.optBoolean("out") && !o.optBoolean("read") && o.optLong("ts") <= readMark(ctx, o.optLong("th"))) o.put("read", true)
+        }
         all.sortBy { it.optLong("ts") }
         val tail = if (all.size > limit) all.subList(all.size - limit, all.size) else all
         val out = JSONArray(); for (o in tail) out.put(o); return out
@@ -181,7 +223,8 @@ object Sms {
     }
 
     fun markRead(ctx: Context, th: Long) {
-        try {
+        if (!isDefault(ctx)) prefs(ctx).edit().putLong("read$th", System.currentTimeMillis()).apply()
+        else try {
             val v = ContentValues().put2("read", 1).put2("seen", 1)
             ctx.contentResolver.update(Telephony.Sms.CONTENT_URI, v, "thread_id=? AND read=0", arrayOf(th.toString()))
             ctx.contentResolver.update(Telephony.Mms.CONTENT_URI, v, "thread_id=? AND read=0", arrayOf(th.toString()))
@@ -191,6 +234,7 @@ object Sms {
     private fun ContentValues.put2(k: String, v: Int): ContentValues { put(k, v); return this }
 
     fun deleteThread(ctx: Context, th: Long) {
+        if (!isDefault(ctx)) return          // only the default app may delete from the phone\'s store
         try { ctx.contentResolver.delete(Uri.parse("content://mms-sms/conversations/$th"), null, null) } catch (_: Throwable) {}
     }
 
@@ -200,8 +244,8 @@ object Sms {
             PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0))
 
     fun sendSms(ctx: Context, sub: Int, to: String, text: String): JSONObject {
-        if (!isDefault(ctx)) return JSONObject().put("ok", false).put("err", "QuickMessage is not the default messaging app.")
         if (to.isBlank() || text.isBlank()) return JSONObject().put("ok", false).put("err", "Nothing to send.")
+        if (!isDefault(ctx)) return sendSmsCompanion(ctx, sub, to, text)
         return try {
             val v = ContentValues()
             v.put("address", to); v.put("body", text); v.put("date", System.currentTimeMillis()); v.put("type", 4); v.put("read", 1); v.put("seen", 1)
@@ -218,9 +262,26 @@ object Sms {
         } catch (e: Throwable) { JSONObject().put("ok", false).put("err", (e.message ?: "Could not send").take(120)) }
     }
 
+    /** Not the default app: send with SmsManager and keep our own record (Android will not let us write the phone's store). */
+    private fun sendSmsCompanion(ctx: Context, sub: Int, to: String, text: String): JSONObject {
+        if (!has(ctx, Manifest.permission.SEND_SMS)) return JSONObject().put("ok", false).put("err", "Texting is not allowed yet.")
+        return try {
+            val k = "l" + System.currentTimeMillis() + (System.nanoTime() % 1000)
+            val rec = JSONObject().put("k", k).put("th", threadOf(ctx, to)).put("kind", "sms").put("out", true).put("addr", to).put("text", text)
+                .put("ts", System.currentTimeMillis()).put("st", "sending").put("read", true)
+            synchronized(this) { val a = localSent(ctx); a.put(rec); saveLocalSent(ctx, a) }
+            val m = mgr(ctx, sub); val parts = m.divideMessage(text); val req = (System.nanoTime() and 0xFFFFFF).toInt()
+            if (parts.size > 1) {
+                val sents = ArrayList<PendingIntent>(); for (i in parts.indices) sents.add(pi(ctx, "app.quickmessage.SMS_SENT", "local:$k", req + i))
+                m.sendMultipartTextMessage(to, null, parts, sents, null)
+            } else m.sendTextMessage(to, null, text, pi(ctx, "app.quickmessage.SMS_SENT", "local:$k", req), null)
+            JSONObject().put("ok", true).put("k", k)
+        } catch (e: Throwable) { JSONObject().put("ok", false).put("err", (e.message ?: "Could not send").take(120)) }
+    }
+
     /** Pictures / group messages. [parts] is [{mime, name, b64}]. */
     fun sendMms(ctx: Context, sub: Int, to: List<String>, text: String, parts: JSONArray): JSONObject {
-        if (!isDefault(ctx)) return JSONObject().put("ok", false).put("err", "QuickMessage is not the default messaging app.")
+        if (!isDefault(ctx)) return JSONObject().put("ok", false).put("err", "Picture and group messages need QuickMessage to be your messaging app (Android only lets that app send them). Choose it in Texts settings, or send a plain text.")
         return try {
             val ps = ArrayList<MmsPdu.Part>()
             if (text.isNotBlank()) ps.add(MmsPdu.Part("text/plain", "text.txt", text.toByteArray(Charsets.UTF_8)))

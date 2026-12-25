@@ -247,6 +247,7 @@ def can_write(uid, pp, value, newtree):
             old_m = get_at(["privateChats", chat, "messages", pp[3]])
             if value is None: return old_m is None or (isinstance(old_m, dict) and old_m.get("fromUid") == uid)
             return get_at(pp) is None
+        if sub == "reactions" and len(pp) >= 5: return pp[4] == uid          # your own reaction only
         if sub in ("messageRead", "typing") and len(pp) >= 4: return pp[3] == uid or value is None
         return True
     return False

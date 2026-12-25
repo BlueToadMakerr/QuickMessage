@@ -1,6 +1,8 @@
 // The texts page: SMS / MMS on the phone itself, and (after the person turned syncing on) the same texts on any device.
 import { hydrateIcons, toast, confirmDialog, promptDialog } from "./ui.js";
 import * as S from "./sms-sync.js";
+import { track } from "./analytics.js";
+import { devOn, devButton, showDev, devCard, devGrid, devPill, envInfo } from "./dev.js";
 import { applyReactions, formatReaction, TAPBACKS } from "./sms-react.js";
 
 hydrateIcons();
@@ -17,6 +19,7 @@ const when = ts => { const d = new Date(ts), n = new Date(); return d.toDateStri
 // ---------------------------------------------------------------- boot
 async function boot() {
   $("convBack").onclick = () => { cur = null; show(); };
+  if (devOn()) $("setBtn").before(devButton("Dev", showTextsDev));
   $("setBtn").onclick = settings; $("newBtn").onclick = newThread;
   $("attachBtn").onclick = () => $("fileIn").click();
   $("fileIn").onchange = async () => { for (const f of $("fileIn").files) await addAttachment(f); $("fileIn").value = ""; };
@@ -30,6 +33,7 @@ async function boot() {
   S.onPhoneChange(() => refresh());
   setInterval(() => { if (!document.hidden) refresh(); }, 20000);
   if (phoneMode) S.autoStart();
+  track("texts_open", { mode: phoneMode ? (status && status.mode || "phone") : "cloud" });
   await refresh(true);
   const q = new URLSearchParams(location.search);
   if (q.get("th") && phoneMode) { const t = threads.find(x => String(x.th) === q.get("th")); if (t) open(t); }
@@ -41,7 +45,7 @@ async function refresh(first) {
     if (phoneMode) {
       status = S.phone.status();
       if (!status.tel) return setup("This device can't send texts", "It has no phone (SIM) service. Use the QuickMessage app on your phone.");
-      if (!status.perms || !status.default) return setupPhone();
+      if (!status.perms) return setupPhone();
       $("setup").hidden = true; $("cols").hidden = false; $("newBtn").hidden = false;
       sim = sim === -1 && status.sims && status.sims[0] ? status.sims[0].sub : sim;
       threads = S.phone.threads(300).map(t => ({ ...t, id: t.th }));
@@ -71,10 +75,8 @@ function setup(head, body, btns = []) {
   c.replaceChildren(el("h2", { textContent: head }), el("p", { className: "muted", textContent: body }), el("div", { className: "row wrap" }, ...btns));
 }
 function setupPhone() {
-  if (!status.perms) return setup("Allow texting", "To send and receive text messages, QuickMessage needs permission for SMS, MMS and your phone's SIM info. Texts stay on this phone unless you turn on syncing later.",
+  if (!status.perms) return setup("Allow texting", "QuickMessage shows the texts already on your phone and can send new ones, next to the messaging app you use now (you do not have to switch). It needs permission for SMS and your phone's SIM info. Texts stay on this phone unless you turn on syncing later.",
     [el("button", { className: "btn primary", textContent: "Allow", onclick: () => S.phone.askPerms() })]);
-  setup("Make QuickMessage your messaging app", "Android lets only one app handle text messages. Choosing QuickMessage means incoming texts and pictures arrive here and you can reply from any device you allow. Your existing texts stay on the phone. You can switch back to another messaging app any time in Android's settings (Apps → Default apps → SMS app).",
-    [el("button", { className: "btn primary", textContent: "Choose QuickMessage", onclick: () => S.phone.askDefault() })]);
 }
 
 // ---------------------------------------------------------------- conversation list
@@ -239,6 +241,7 @@ async function sendRaw(text, parts) {
       const r = (parts.length || to.length > 1)
         ? S.phone.sendMms(sim, to, text, parts.map(p => ({ mime: p.mime, name: p.name, b64: S.b64(p.bytes) })))
         : S.phone.send(sim, to[0], text);
+      track("texts_send", { kind: parts.length || to.length > 1 ? "mms" : "sms", mode: status && status.mode || "", ok: !!r.ok });
       if (!r.ok) toast("Couldn't send: " + (r.err || "unknown error"), "error");
     } else {
       if (!allowSend) return toast("Sending from this device is off. Turn it on in the phone's Texts settings.", "error");
@@ -250,6 +253,50 @@ async function sendRaw(text, parts) {
   setTimeout(() => refresh(), 600);
 }
 
+// ---------------------------------------------------------------- developer info
+function textsData() {
+  const st = phoneMode ? S.phone.status() : null;
+  return {
+    where: phoneMode ? "this phone (Android app)" : "browser (cloud copy)", status: st,
+    sync: { on: S.syncOn(), ready, cloudNid: phoneMode ? undefined : cloudNid ? "set" : "none" },
+    view: { threads: threads.length, open: cur ? { id: cur.id, addrs: (cur.addrs || []).length, draft: !!cur.draft } : null, loadedMessages: typeof msgs !== "undefined" && msgs ? msgs.length : undefined, sim },
+    env: envInfo()
+  };
+}
+function showTextsDev() {
+  showDev("Texts", {
+    every: 1500, raw: textsData,
+    visual: () => {
+      const d = textsData(), st = d.status || {};
+      const tone = b => b ? "ok" : "warn";
+      return devGrid(
+        devCard("Mode", [
+          ["Where", d.where],
+          ["How texts work", st.mode === "default" ? "QuickMessage is the messaging app" : st.mode === "companion" ? "Next to another messaging app (read + send plain texts)" : phoneMode ? "Not allowed yet" : "Reading the synced copy", st.mode === "off" ? "warn" : "ok"],
+          phoneMode ? ["SMS permission", st.perms ? "granted" : "missing", tone(st.perms)] : null,
+          phoneMode ? ["Default SMS app", st.default ? "yes" : "no (optional)", st.default ? "ok" : "info"] : null,
+          phoneMode ? ["Contacts permission", st.contacts ? "granted" : "not granted (numbers show without names)", st.contacts ? "ok" : "info"] : null,
+          phoneMode ? ["SIMs", (st.sims || []).map(x => x.label || ("SIM " + x.slot)).join(", ") || "none"] : null,
+          phoneMode ? ["Android SDK", String(st.sdk)] : null
+        ]),
+        devCard("Sync", [
+          ["Copying to account", d.sync.on ? "on" : "off", d.sync.on ? "ok" : "info"],
+          ["Encryption key", d.sync.ready, d.sync.ready === "ready" ? "ok" : "warn"],
+          ["Bridge", phoneMode ? "QMSms (token gated)" : "none"]
+        ]),
+        devCard("View", [
+          ["Conversations", String(d.view.threads)], ["Open conversation", d.view.open ? JSON.stringify(d.view.open) : "none"],
+          ["Messages loaded", d.view.loadedMessages == null ? "" : String(d.view.loadedMessages)], ["Sending SIM", String(d.view.sim)]
+        ]),
+        devCard("Limits to know", [
+          ["Sent from companion mode", "kept in QuickMessage only (not in the other app)"],
+          ["Picture / group messages", st.default ? "available" : "need default-app mode", st.default ? "ok" : "warn"],
+          ["RCS", "stays in Google Messages; QuickMessage handles SMS / MMS only", "info"]
+        ]));
+    }
+  });
+}
+
 // ---------------------------------------------------------------- settings and consent
 async function settings() {
   const dlg = el("dialog", { className: "modal" }), form = el("form", { method: "dialog" });
@@ -257,11 +304,15 @@ async function settings() {
   const p = txt => el("p", { className: "muted", style: "margin:0;font-size:.85rem", textContent: txt });
   form.append(el("h2", { textContent: "Texts settings" }));
   if (phoneMode) {
+    const st = S.phone.status();
+    form.append(sec("Messaging app (optional)",
+      p(st.default ? "QuickMessage is your phone's messaging app: new texts open here, and picture and group messages can be sent." : "QuickMessage works next to your current messaging app (like Google Messages): it shows the same texts and can send plain texts. Texts you send here do not appear in the other app, and picture or group messages and RCS chats stay there. If you make QuickMessage the messaging app, new texts open here and picture and group messages work too."),
+      st.default ? el("span") : el("button", { type: "button", className: "btn", textContent: "Make QuickMessage my messaging app", onclick: () => { dlg.close(); S.phone.askDefault(); } })));
     const syncing = S.syncOn(), o = S.syncOn() && ready === "ready" ? await S.optIn().catch(() => null) : null;
     const nid0 = o && o.primary;
     form.append(sec("Copy my texts to my account (sync)",
       p(syncing ? "On. Your texts are copied to your account, scrambled with your encryption key, so your other devices can read them." : "Off. Your texts stay only on this phone. Nothing leaves it unless you turn this on."),
-      el("button", { type: "button", className: "btn" + (syncing ? "" : " primary"), textContent: syncing ? "Stop syncing…" : "Turn on syncing…", onclick: async () => { dlg.close(); syncing ? await stopSync() : await startSync(); } })));
+      el("button", { type: "button", className: "btn" + (syncing ? "" : " primary"), textContent: syncing ? "Stop syncing…" : "Turn on syncing…", onclick: async () => { dlg.close(); track("texts_sync", { on: !syncing }); syncing ? await stopSync() : await startSync(); } })));
     if (syncing && nid0) {
       const st = await S.lineState(nid0).catch(() => ({ allowSend: false }));
       form.append(sec("Let my other devices send texts through this phone",

@@ -104,7 +104,13 @@ Risk is what the review shows. **Since** is the site version that added it.
 | `deleteOwn` | high | `qm.messages.delete(key)` on your own messages (you confirm each time) | 1.82.0 |
 | `react` | medium | `qm.messages.react(key, emoji)`: your reaction on a message (empty emoji removes it); with `messages` also `qm.messages.reactions(key)` | 1.91.0 |
 | `pins` | high | `qm.messages.pin(key, on)`, `qm.messages.pinned()`: pins are shared, you confirm each pin | 1.91.0 |
-| `mute` | medium | `qm.chat.mute(minutes, what?)`: mutes the open chat for you (0 = unmute), you confirm each time | 1.91.0 |
+| `jump` | low | `qm.view.scroll("top"|"bottom")`, and `qm.messages.jump(key)` without needing `messages` | 1.92.0 |
+| `quote` | low | `qm.chat.quote(key)`: starts a reply to a message (nothing is sent) | 1.92.0 |
+| `vibrate` | low | `qm.vibrate(pattern)` (`notify` also works, as before) | 1.92.0 |
+| `mute` | medium | `qm.view.scroll(where)` | `jump` | 1.92.0 | Smooth-scrolls the open chat to `"top"` or `"bottom"`. |
+| `qm.chat.quote(key)` | `quote` | 1.92.0 | Puts the reply bar on the message `key` and focuses the message box. Returns false if the message is not loaded. |
+| `qm.meta()` | none | 1.92.0 | Facts about the running plugin: id, name, version, API version, site version, permissions, methods, state. No permission needed. |
+| `qm.chat.mute(minutes, what?)`: mutes the open chat for you (0 = unmute), you confirm each time | 1.91.0 |
 | `markRead` | medium | `qm.chats.markRead(chatId)`, `qm.chats.markAllRead()`: mark chats as read (the other people see you read them) | 1.87.2 |
 | `say` | medium | `qm.messages.say(text)`: a message from the plugin that only **you** see (never sent or saved) | 1.84.0 |
 | `beforeSend` | high | `qm.beforeSend(fn)`: your message passes through the plugin before it is sent (rewrite or cancel) | 1.84.0 |
@@ -260,6 +266,21 @@ Every method that talks to the site returns a Promise. **Needs** names the permi
 | `qm.calls.state()` | `calls` | 1.46.0 | `{chatId, joined, visible, muted, camOn, screenOn, startedAt, title}` (`joined: false` when none). |
 | `qm.dev.addCard(scope, {id, title, rows})` / `removeCard(id)` | `devinfo` | 1.46.0 | `scope`: `"app"`, `"chat"`, `"message"` or `"call"`. `rows`: `[label, value, tone?]` with tone `ok`, `warn`, `bad`, `info`; up to 40 rows, 8 cards per plugin. Update it on `dev-view`. |
 | `qm.dev.read(scope)` | `devinfo` | 1.46.0 | `"env"`, `"state"` or `"call"` (throws when no call is running). 200 KB cap. |
+
+### Developer tools for plugin makers (turn on Developer mode in Settings)
+
+With Developer mode on, the **Plugins** tab gets a **🔌 Plugin inspector** button, and the app's developer view ends with one card per running plugin. Everything updates live (every second).
+
+| What you see | Why it helps |
+|---|---|
+| State (`starting`, `running`, `error`), the last error, how long it has been running | Spot a plugin that crashed or never finished starting |
+| Permissions with their risk level, code size, sandbox on/off, API version | Check what the plugin really asked for |
+| Per-method statistics: calls, errors, average / slowest time, last call | Find the slow or failing `qm.*` call |
+| The last 150 calls (method, short arguments, result, time) | See exactly what your plugin asked the app to do |
+| Events delivered per name (`message-new`, `message-reacted` …) | Check your `qm.on(...)` listeners fire |
+| Your `console` log lines and how many UI pieces (panels, banners, menu items, commands) it holds | Debug without opening browser tools |
+
+Inside a plugin, `qm.meta()` needs no permission and returns `{id, name, version, apiVersion, siteVersion, permissions, sandboxed, methods, startedAt, state}`: handy for feature checks (`meta.methods.includes("view.scroll")`) and for bug reports. With the `devinfo` permission you can also add your own cards to any developer view (`qm.dev.addCard`).
 
 ### Page control (needs `page`)
 

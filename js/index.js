@@ -27,7 +27,8 @@ import { applyTheme } from "./theme.js";
 import { QM, initShell, resetShell } from "./shell.js";
 import { maybeShowTour } from "./onboarding.js";
 import * as E2E from "./crypto.js";
-import { devButton, showDev, envInfo, devCard, devGrid, devPill, devWho, showLinks, pageLinkRows } from "./dev.js";
+import { pluginCards } from "./dev-plugins.js";
+import { devButton, showDev, envInfo, envInfoMore, devCard, devGrid, devPill, devWho, showLinks, pageLinkRows } from "./dev.js";
 import { link as qmLink, PAGES as QM_PAGES, TABS as QM_TABS } from "./qmlinks.js";
 import { activeDbUrl } from "./dburl.js";
 import { DEFAULT_DB_URL, customDbUrl, cleanDbUrl, setDbUrl } from "./dburl.js";
@@ -806,7 +807,7 @@ topActions.prepend(devButton("{ }", () => {
     uid: currentUid, database: activeDbUrl(), listState, listErr, e2e: { ready: E2E.ready(), fingerprint: E2E.myFingerprint() },
     shell: { state: QM.state },
     chats: [...chats.values()].map(c => ({ id: c.id, title: chatTitle(c), participants: c.participants, otherUids: c.otherUids, customName: c.customName, encrypted: c.encrypted, readKey: c.readKey, last: c.last, typing: c.typing, settled: c.settled })),
-    serviceWorkers: sw, notificationPermission: window.Notification ? Notification.permission : "n/a", env: envInfo()
+    serviceWorkers: sw, notificationPermission: window.Notification ? Notification.permission : "n/a", env: { ...envInfo(), ...(await envInfoMore()) }
   };
 };
   return showDev("Developer: loaded data", { raw, every: 0, scope: "app", visual: async () => {
@@ -820,6 +821,7 @@ topActions.prepend(devButton("{ }", () => {
       people,
       devCard("Chat details", list.flatMap(c => [{ section: chatTitle(c) }, ["Members", c.participants ? c.participants.length : "?"], ["Last message", c.last ? new Date(c.last.timestamp).toLocaleString() : ""], ["Unread", c.last && c.last.fromUid && c.last.fromUid !== currentUid && String(c.readKey) !== String(c.last.id) ? devPill("yes", "info") : "no"], ["Key copies", c.keys ? Object.keys(c.keys).length : "0"], ["Live listeners", c.off ? c.off.length : ""]])),
       devCard("This device", [["App", env.app ? "Android app" : "browser"], ["Online", env.online ? devPill("yes", "ok") : devPill("no", "bad")], ["Service workers", sw.length], ["Notifications", window.Notification ? Notification.permission : "n/a"], ["Viewport", `${env.viewport.w}×${env.viewport.h}`], ["Page data loaded", env.loadedResources ? (env.loadedResources.transferredBytes / 1048576).toFixed(2) + " MB in " + env.loadedResources.requests + " requests" : ""]])
+      , ...pluginCards()
     );
   } });
 }, { title: "Developer info" }));

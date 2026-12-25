@@ -2,6 +2,17 @@
 
 Newest first. Older rounds (1–43) are kept below exactly as they were written.
 
+## Build 1215 — texts without switching apps, auto-jump, bubble image paste, plugin inspector
+
+- **Texts work next to your messaging app (like AirDroid):** QuickMessage no longer has to be the default SMS app. With only the SMS permission it shows your existing texts, notices new ones and sends plain texts (`Sms.kt` companion mode, `SmsReceivedReceiver`). Android doesn't let a non-default app write the phone's message store, so texts sent from QuickMessage and "read" marks are kept in QuickMessage's own private file; they do **not** appear in Google Messages. Picture / group messages and deleting still need the default-app mode, which is now an optional button in Texts settings. Text notifications stay plain (no Android bubbles); in companion mode your other messaging app keeps notifying.
+- **Not done:** RCS. Android gives other apps no access to RCS chats; the only route would be mirroring Google Messages' notifications, which isn't built yet.
+- **Quote jumps:** tapping a quote whose message isn't loaded now jumps to it (the `?at=` view) instead of a "scroll up" toast.
+- **Image paste in the bubble:** the keyboard's image suggestions (Gboard clipboard, stickers, GIFs) work in the bubble window, and the keyboard is told not to offer images in boxes that can't take them, such as search (`ImageWebView.kt`, `setImagePaste`).
+- **Plugins:** new permissions `jump` (`qm.view.scroll`, `qm.messages.jump` without reading messages), `quote` (`qm.chat.quote`), `vibrate`; `qm.meta()` needs no permission. API docs 1.92.0.
+- **Developer info:** a Plugin inspector (state, permissions, per-method timings and error counts, last 150 calls, events, logs), plugin cards in the app dev view, far more environment data (device, feature support, storage, permissions, caches, service workers, battery) and a Texts dev view. Plugin docs got a "Developer tools" section.
+- **Analytics:** `quote_jump`, `image_paste`, `texts_open`, `texts_send`, `texts_sync`, `plugin_started`, `plugin_inspector_open` (flags and counts only; see docs/ANALYTICS.md).
+- Not compiled or run on a device: all Kotlin changes (CI builds the APK). Browser tests of reactions and texts re-run.
+
 ## Build 1214 — text messages (SMS / MMS), encrypted sync, reactions
 
 - **Texts on Android:** QuickMessage can now be your phone's messaging app: send and receive SMS and picture / group messages (MMS), with notifications, contact names (if allowed), a SIM picker and "text this number" from other apps. Open it from Account → Texts. Android asks you to allow the permissions and to choose QuickMessage as the messaging app; you can switch back at any time.

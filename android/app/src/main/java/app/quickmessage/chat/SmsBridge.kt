@@ -24,7 +24,7 @@ class SmsBridge(private val act: MainActivity) {
     @JavascriptInterface fun status(t: String): String = if (!ok(t)) deny else JSONObject()
         .put("ok", true).put("sdk", Build.VERSION.SDK_INT)
         .put("tel", ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY))
-        .put("perms", Sms.hasPerms(ctx)).put("default", Sms.isDefault(ctx))
+        .put("perms", Sms.hasPerms(ctx)).put("default", Sms.isDefault(ctx)).put("mode", Sms.mode(ctx))
         .put("contacts", Sms.has(ctx, android.Manifest.permission.READ_CONTACTS))
         .put("sims", Sms.sims(ctx)).toString()
 
@@ -32,7 +32,7 @@ class SmsBridge(private val act: MainActivity) {
     @JavascriptInterface fun askContacts(t: String) { if (ok(t)) act.runOnUiThread { act.askSmsPerms(true) } }
     @JavascriptInterface fun askDefault(t: String) { if (ok(t)) act.runOnUiThread { act.askDefaultSms() } }
 
-    @JavascriptInterface fun threads(t: String, limit: Int): String = if (!ok(t) || !Sms.isDefault(ctx)) "[]" else Sms.threads(ctx, limit.coerceIn(1, 500)).toString()
+    @JavascriptInterface fun threads(t: String, limit: Int): String = if (!ok(t) || !Sms.hasPerms(ctx)) "[]" else Sms.threads(ctx, limit.coerceIn(1, 500)).toString()
     @JavascriptInterface fun messages(t: String, th: String, beforeMs: String, limit: Int): String {
         if (!ok(t)) return "[]"
         val id = th.toLongOrNull() ?: return "[]"

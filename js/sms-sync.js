@@ -104,7 +104,7 @@ const MAX_MEDIA = 4_000_000;
 export async function mirrorOnce(days = 90) {
   if (mirroring || !U || !syncOn() || !hasPhone()) return;
   const st = phone.status();
-  if (!st.ok || !st.default) return;
+  if (!st.ok || !st.perms) return;
   mirroring = true;
   try {
     const sims = st.sims && st.sims.length ? st.sims : [{ sub: -1, slot: 0, label: "Phone", number: "" }];
@@ -164,7 +164,7 @@ export async function startGateway() {
     const sims = s.sims && s.sims.length ? s.sims : [{ sub: -1, slot: 0, label: "Phone", number: "" }];
     const nid = await lineId(sims[0].label, sims[0].slot);
     const gw = ref(db, `${base(nid)}/gw`);
-    const beat = () => update(gw, { seen: Date.now(), online: true, perms: !!(st().perms && st().default) }).catch(() => {});
+    const beat = () => update(gw, { seen: Date.now(), online: true, perms: !!st().perms }).catch(() => {});
     onDisconnect(gw).update({ online: false }).catch(() => {});
     beat(); const iv = setInterval(beat, 60000); stopFns.push(() => clearInterval(iv));
     const flag = ref(db, `${base(nid)}/allowSend`);

@@ -32,6 +32,14 @@ class SmsDeliverReceiver : BroadcastReceiver() {
     }
 }
 
+/** Companion mode: Android tells every app with the SMS permission about a new text; the phone's own messaging app keeps it and notifies. */
+class SmsReceivedReceiver : BroadcastReceiver() {
+    override fun onReceive(ctx: Context, i: Intent) {
+        if (Sms.isDefault(ctx) || !Sms.hasPerms(ctx)) return      // the default app's receiver handles it
+        Sms.changed(ctx)
+    }
+}
+
 /** A picture message is waiting at the carrier: download it, keep it, tell the person. */
 class MmsDeliverReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, i: Intent) {
@@ -75,6 +83,7 @@ class SmsSentReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, i: Intent) {
         val uri = i.getStringExtra("uri") ?: return
         val ok = resultCode == Activity.RESULT_OK
+        if (uri.startsWith("local:")) { Sms.setLocalState(ctx, uri.substring(6), if (ok) "sent" else "failed"); Sms.changed(ctx); return }
         try {
             val v = ContentValues()
             if (i.action == "app.quickmessage.MMS_SENT") { v.put("msg_box", if (ok) 2 else 5); ctx.contentResolver.update(android.net.Uri.parse(uri), v, null, null) }

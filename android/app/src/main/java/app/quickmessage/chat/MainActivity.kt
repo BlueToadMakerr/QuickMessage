@@ -65,7 +65,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private lateinit var web: WebView
+    private lateinit var web: ImageWebView
     private val bridge = Bridge()          // one per activity; its identity is the "source" of this page's uploads
     private val uploadSource get() = System.identityHashCode(bridge)
     private lateinit var root: FrameLayout
@@ -94,19 +94,7 @@ class MainActivity : Activity() {
         val night = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
         barColor = getSharedPreferences("quickmessage", MODE_PRIVATE).getInt("barColor", if (night) 0xFF0E1014.toInt() else 0xFFF4F5F9.toInt())
         root = FrameLayout(this).apply { setBackgroundColor(barColor) }
-        web = object : WebView(this) {
-            // Tells the keyboard this field takes images (Gboard's clipboard / GIF / sticker suggestions say "not supported" otherwise).
-            override fun onCreateInputConnection(outAttrs: android.view.inputmethod.EditorInfo): android.view.inputmethod.InputConnection? {
-                val ic = super.onCreateInputConnection(outAttrs) ?: return null
-                if (Build.VERSION.SDK_INT < 25) return ic
-                outAttrs.contentMimeTypes = arrayOf("image/png", "image/jpeg", "image/gif", "image/webp")
-                return object : android.view.inputmethod.InputConnectionWrapper(ic, false) {
-                    override fun commitContent(info: android.view.inputmethod.InputContentInfo, flags: Int, opts: Bundle?): Boolean {
-                        return pasteContent(info, flags)
-                    }
-                }
-            }
-        }
+        web = ImageWebView(this) { info, flags -> pasteContent(info, flags) }
         web.setBackgroundColor(barColor)
         root.addView(web, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
@@ -847,6 +835,8 @@ class MainActivity : Activity() {
         @JavascriptInterface fun setPipRatio(w: Int, h: Int) = runOnUiThread { pipRatio = if (w > 0 && h > 0) Rational(w.coerceIn(1, 4000), h.coerceIn(1, 4000)) else Rational(16, 9); updatePip() }
 
         @JavascriptInterface fun pushDiag(): String = Diag.json(applicationContext)
+        /** The page says whether the focused box takes pictures from the keyboard (the message box does, the search bar does not). */
+        @JavascriptInterface fun setImagePaste(on: Boolean) { runOnUiThread { web.setAccept(on) } }
         @JavascriptInterface fun setAnalytics(on: Boolean) = AppAnalytics.setEnabled(applicationContext, on)
         @JavascriptInterface fun setAnalyticsUser(id: String) = AppAnalytics.setUser(applicationContext, id)
         @JavascriptInterface fun siteCachePrune(since: Long): Int = SiteCache.prune(since)
